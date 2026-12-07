@@ -173,9 +173,16 @@ function sharesKeyWord(pointText: string, quoteText: string): boolean {
  * Throws QuoteNotFoundError ("quote_not_found") if a provided quote is absent from request.
  */
 export function gate(
-  point: Pick<GeminiPoint, "text" | "quote">,
+  point: Pick<GeminiPoint, "text"> & {
+    quote?: string | null;
+    source?: "request" | "client_choice";
+  },
   request: string
 ): PointLabel {
+  if (point.source === "client_choice") {
+    return point.text.trim().length > 0 ? "confirmed" : "missing";
+  }
+
   const rawQuote = point.quote;
   const normQuote = rawQuote ? normalise(rawQuote) : "";
 
@@ -213,8 +220,9 @@ export function applyGate(
   geminiPoints: GeminiPoint[],
   request: string
 ): Point[] {
+  const normRequest = normalise(request);
   return geminiPoints.map((gp, idx) => {
-    const label = gate(gp, request);
+    const label = gate({ text: gp.text, quote: gp.quote, source: "request" }, request);
     const trimmedQuote = gp.quote?.trim();
     const point: Point = {
       id: `pt-${idx + 1}`,
@@ -226,6 +234,11 @@ export function applyGate(
 
     if (trimmedQuote && label !== "missing") {
       point.quote = trimmedQuote;
+      const normQuote = normalise(trimmedQuote);
+      const start = normRequest.indexOf(normQuote);
+      if (start >= 0) {
+        point.span = [start, start + normQuote.length];
+      }
     }
 
     return point;
