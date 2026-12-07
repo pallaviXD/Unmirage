@@ -1,13 +1,20 @@
 import { NextResponse } from "next/server";
 import { getCachedPoints, setCachedPoints } from "@/lib/cache";
+import { extractDeterministic } from "@/lib/deterministic";
+import { applyGate, QuoteNotFoundError } from "@/lib/gate";
 import {
   extractPointsWithGemini,
   GeminiExtractionError,
   type ExtractOptions,
 } from "@/lib/gemini";
+import { callStructuredLlm } from "@/lib/llm";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { applyChecklist } from "@/lib/rules/checklist";
-import { ExtractRequestSchema, MAX_REQUEST_CHARS } from "@/lib/schema";
+import {
+  ExtractRequestSchema,
+  GeminiResponseSchema,
+  MAX_REQUEST_CHARS,
+} from "@/lib/schema";
 
 export function buildCorsHeaders(
   requestOrigin?: string | null
@@ -86,7 +93,7 @@ export async function handleExtract(
     );
   }
 
-  const { text } = parsed.data;
+  const { text, allowFallback } = parsed.data;
   if (text.trim().length === 0) {
     return NextResponse.json(
       { error: "Request text cannot be empty." },
@@ -103,24 +110,72 @@ export async function handleExtract(
     );
   }
 
+  // Only serve from cache when running standard AI mode (or deterministic when no key)
   const cached = getCachedPoints(text);
-  if (cached) {
+  if (cached && !allowFallback) {
     return NextResponse.json(
-      { points: cached },
+      { points: cached, mode: "ai" },
+      { status: 200, headers: corsHeaders }
+    );
+  }
+
+  const hasAnyKey = Boolean(
+    extractOptions?.apiKey ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.LLM_API_KEY?.trim()
+  );
+
+  // Explicit Plan B fallback mode (used when no API key is configured or user chooses Plan B)
+  if (allowFallback && !hasAnyKey) {
+    const points = extractDeterministic(text);
+    return NextResponse.json(
+      { points, mode: "deterministic_fallback" },
       { status: 200, headers: corsHeaders }
     );
   }
 
   try {
-    const gatedPoints = await extractPointsWithGemini(text, extractOptions);
+    const useOpenAiCompatible =
+      !extractOptions?.apiKey &&
+      !process.env.GEMINI_API_KEY?.trim() &&
+      Boolean(process.env.LLM_API_KEY?.trim());
+
+    const gatedPoints = useOpenAiCompatible
+      ? await callStructuredLlm({
+          systemInstruction:
+            'Extract atomic requirements from the request. Return ONLY JSON: { "points": [{ "text": string, "category": "deliverable"|"feature"|"constraint"|"date"|"responsibility", "quote": string | null }] }. Never include a label field. Use exact verbatim substring quotes from the request.',
+          userPrompt: text,
+          geminiSchema: {},
+          zodSchema: GeminiResponseSchema,
+          validateResult: (res) => {
+            applyGate(res.points, text);
+          },
+        }).then((res) => applyGate(res.points, text))
+      : await extractPointsWithGemini(text, extractOptions);
+
     const points = applyChecklist(gatedPoints);
     setCachedPoints(text, points);
 
     return NextResponse.json(
-      { points },
+      { points, mode: "ai" },
       { status: 200, headers: corsHeaders }
     );
   } catch (err) {
+    if (err instanceof QuoteNotFoundError && allowFallback) {
+      const points = extractDeterministic(text);
+      return NextResponse.json(
+        { points, mode: "deterministic_fallback" },
+        { status: 200, headers: corsHeaders }
+      );
+    }
+    if (allowFallback) {
+      const points = extractDeterministic(text);
+      return NextResponse.json(
+        { points, mode: "deterministic_fallback" },
+        { status: 200, headers: corsHeaders }
+      );
+    }
+
     const message =
       err instanceof GeminiExtractionError
         ? err.message
