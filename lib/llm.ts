@@ -5,10 +5,43 @@ import { checkRateLimit, getClientIp } from "./rate-limit";
 const MAX_RETRIES = 2;
 const DEFAULT_BASE_BACKOFF_MS = 400;
 
+export type ActiveProvider = "openai_compatible" | "gemini" | "ollama" | "deterministic_fallback";
+
+export function getProviderInfo(): {
+  provider: ActiveProvider;
+  model: string;
+  configured: boolean;
+} {
+  if (process.env.LLM_API_KEY?.trim()) {
+    return {
+      provider: "openai_compatible",
+      model: process.env.LLM_MODEL?.trim() || "llama-3.3-70b-versatile",
+      configured: true,
+    };
+  }
+  if (process.env.GEMINI_API_KEY?.trim()) {
+    return {
+      provider: "gemini",
+      model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      configured: true,
+    };
+  }
+  if (process.env.OLLAMA_BASE_URL?.trim()) {
+    return {
+      provider: "ollama",
+      model: process.env.OLLAMA_MODEL?.trim() || "llama3.2",
+      configured: true,
+    };
+  }
+  return {
+    provider: "deterministic_fallback",
+    model: "unmirage-rule-engine-v2",
+    configured: false,
+  };
+}
+
 export function hasConfiguredLlmProvider(): boolean {
-  return Boolean(
-    process.env.LLM_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim()
-  );
+  return getProviderInfo().configured;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -28,8 +61,9 @@ export interface StructuredLlmCallOptions<T> {
 
 /**
  * Shared structured JSON LLM runner supporting:
- * 1. OpenAI-compatible endpoints (LLM_API_KEY + LLM_BASE_URL + LLM_MODEL — e.g. Inkloom AI, Groq, OpenRouter)
+ * 1. OpenAI-compatible endpoints (LLM_API_KEY + LLM_BASE_URL + LLM_MODEL, e.g. Groq, OpenRouter)
  * 2. Google Gemini API free tier (GEMINI_API_KEY + GEMINI_MODEL)
+ * 3. Local Ollama OpenAI-compatible endpoint (OLLAMA_BASE_URL + OLLAMA_MODEL)
  * Retries at most 2 times on 429, bad JSON, or custom validation error feedback.
  */
 export async function callStructuredLlm<T>(
@@ -37,10 +71,11 @@ export async function callStructuredLlm<T>(
 ): Promise<T> {
   const openAiKey = process.env.LLM_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const ollamaUrl = process.env.OLLAMA_BASE_URL?.trim();
 
-  if (!openAiKey && !geminiKey) {
+  if (!openAiKey && !geminiKey && !ollamaUrl) {
     throw new GeminiExtractionError(
-      "No AI provider key configured (set GEMINI_API_KEY or LLM_API_KEY).",
+      "No AI provider key configured (set GEMINI_API_KEY, LLM_API_KEY, or OLLAMA_BASE_URL).",
       502
     );
   }
@@ -62,6 +97,8 @@ export async function callStructuredLlm<T>(
       : options.userPrompt;
 
     let response: Response;
+    const isOpenAiStyle = Boolean(openAiKey || ollamaUrl);
+
     try {
       if (openAiKey) {
         const baseUrl = (
@@ -85,7 +122,7 @@ export async function callStructuredLlm<T>(
             ],
           }),
         });
-      } else {
+      } else if (geminiKey) {
         const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           model
@@ -95,7 +132,7 @@ export async function callStructuredLlm<T>(
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-goog-api-key": geminiKey!,
+            "x-goog-api-key": geminiKey,
           },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: options.systemInstruction }] },
@@ -105,6 +142,23 @@ export async function callStructuredLlm<T>(
               responseMimeType: "application/json",
               responseSchema: options.geminiSchema,
             },
+          }),
+        });
+      } else {
+        const baseUrl = ollamaUrl!.replace(/\/+$/, "");
+        const model = process.env.OLLAMA_MODEL?.trim() || "llama3.2";
+
+        response = await fetchFn(`${baseUrl}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: options.systemInstruction },
+              { role: "user", content: promptWithFeedback },
+            ],
           }),
         });
       }
@@ -134,7 +188,12 @@ export async function callStructuredLlm<T>(
     let rawText: string;
     try {
       const payload = (await response.json()) as Record<string, unknown>;
-      if (openAiKey) {
+      if (isOpenAiStyle && !geminiKey) {
+        const choices = payload.choices as Array<{
+          message?: { content?: string };
+        }>;
+        rawText = choices?.[0]?.message?.content ?? "";
+      } else if (openAiKey) {
         const choices = payload.choices as Array<{
           message?: { content?: string };
         }>;
@@ -187,7 +246,10 @@ export async function callStructuredLlm<T>(
   throw new GeminiExtractionError(lastError, 502);
 }
 
-export function enforceRateLimit(request: Request, corsHeaders: Record<string, string>) {
+export function enforceRateLimit(
+  request: Request,
+  corsHeaders: Record<string, string>
+) {
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(ip);
   if (!rl.allowed) {

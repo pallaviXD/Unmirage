@@ -35,3 +35,10 @@ export function setCachedPoints(text: string, points: Point[]): void {
 export function clearCache(): void {
   cache.clear();
 }
+
+export function getCacheStats(): { entries: number; maxEntries: number } {
+  return {
+    entries: cache.size,
+    maxEntries: MAX_CACHE_ENTRIES,
+  };
+}

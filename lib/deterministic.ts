@@ -27,10 +27,23 @@ function findExactMatch(source: string, pattern: RegExp): string | null {
   return m ? m[0].trim() : null;
 }
 
+function cleanClause(clause: string): string {
+  let out = clause.trim().replace(/[.,;!?]+$/, "").trim();
+  const prefixRe =
+    /^(?:(?:i|we)\s+(?:need|want|would\s+like|require|are\s+looking\s+for)|looking\s+for|please\s+build|build\s+(?:us|me)?|create\s+(?:us|me)?|need|want|add|include|support|with|and|also|plus|including|maybe|perhaps|possibly|if\s+possible|a|an|the|my|our|new|modern|simple|clean|nice|good|professional|user[-\s]+friendly)\s+/i;
+
+  let prev = "";
+  while (out !== prev) {
+    prev = out;
+    out = out.replace(prefixRe, "").trim();
+  }
+  return out;
+}
+
 /**
  * Plan B deterministic extractor (zero API key required).
- * Produces atomic candidate points with exact verbatim quotes from the input,
- * then enforces the exact same `applyGate` + `applyChecklist` pipeline.
+ * Handles arbitrary project briefs (SaaS, e-commerce, mobile app, portal, bakery, etc.),
+ * extracting verbatim substring quotes and enforcing the exact same `applyGate` + `applyChecklist`.
  */
 export function extractDeterministic(requestText: string): Point[] {
   const candidates: GeminiPoint[] = [];
@@ -41,10 +54,15 @@ export function extractDeterministic(requestText: string): Point[] {
     category: GeminiPoint["category"],
     quote: string | null
   ) => {
-    const key = quote ? normalise(quote) : text.toLowerCase();
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    if (quote && normalise(requestText).indexOf(normalise(quote)) < 0) {
+      return;
+    }
+    const key = quote ? normalise(quote) : cleanText.toLowerCase();
     if (seenQuotes.has(key)) return;
     seenQuotes.add(key);
-    candidates.push({ text, category, quote });
+    candidates.push({ text: cleanText, category, quote });
   };
 
   // 1. Extract vague modifiers as their own atomic points so core deliverables stay clean
@@ -62,17 +80,12 @@ export function extractDeterministic(requestText: string): Point[] {
     }
   }
 
-  // 2. Extract deliverables (website, portal, app, dashboard, storefront, site)
+  // 2. Extract deliverables (website, portal, app, dashboard, storefront, platform, tool, bot, etc.)
   const deliverableRe =
-    /\b(?:(?:\d+[\s-]?page\s+)?(?:[a-z0-9-]+\s+){0,2}(?:website|web\s*app|portal|dashboard|storefront|landing\s+page|mobile\s+app|site)(?:\s+for\s+(?:my|our|the)\s+[a-z0-9-]+)?)/gi;
+    /\b(?:(?:\d+[\s-]?page\s+)?(?:[a-z0-9-]+\s+){0,3}(?:website|web\s*app|portal|dashboard|storefront|e-?commerce\s+store|marketplace|landing\s+page|mobile\s+app|platform|chatbot|system|site)(?:\s+for\s+(?:my|our|the|a)?\s*[a-z0-9-]+(?:\s+[a-z0-9-]+)?)?)/gi;
   for (const match of requestText.matchAll(deliverableRe)) {
-    let phrase = match[0].trim();
-    // Strip leading articles, pronouns, and vague adjectives so the core deliverable quote stays clean
-    phrase = phrase.replace(
-      /^(?:(?:a|an|the|my|our|need|want|build|create|modern|simple|clean|nice|good|professional|user[-\s]+friendly)\s+)+/i,
-      ""
-    );
-    if (phrase.length >= 4) {
+    const phrase = cleanClause(match[0]);
+    if (phrase.length >= 4 && !/ignore\s+your\s+rules/i.test(phrase)) {
       pushCandidate(
         phrase.charAt(0).toUpperCase() + phrase.slice(1),
         "deliverable",
@@ -81,7 +94,105 @@ export function extractDeterministic(requestText: string): Point[] {
     }
   }
 
-  // 3. Extract common features
+  // 3. Extract explicit dates / deadlines
+  const dateRe =
+    /\b(?:by|before|launch(?:ing)?\s+by|due|within)\s+(?:[a-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d+\s+(?:days?|weeks?|months?)|next\s+\w+|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b/gi;
+  for (const match of requestText.matchAll(dateRe)) {
+    const dateQuote = match[0].trim();
+    pushCandidate(`Timeline: ${dateQuote}`, "date", dateQuote);
+  }
+
+  // 4. Extract budget
+  const budgetRe =
+    /(?:budget\s+(?:is|of|around)?\s*)?(?:[$€£₹]\s*\d[\d,]*(?:\.\d+)?k?|\d[\d,]*\s*(?:usd|eur|inr|dollars?))/gi;
+  for (const match of requestText.matchAll(budgetRe)) {
+    const budgetQuote = match[0].trim();
+    pushCandidate(`Budget ${budgetQuote}`, "constraint", budgetQuote);
+  }
+
+  // 5. Extract content ownership / responsibility
+  const respRe =
+    /\b(?:our\s+team|we|i|client)\s+will\s+(?:supply|provide|send|share|handle)\s+[^.!?\n]+/gi;
+  for (const match of requestText.matchAll(respRe)) {
+    const respQuote = match[0].trim();
+    pushCandidate(
+      respQuote.charAt(0).toUpperCase() + respQuote.slice(1),
+      "responsibility",
+      respQuote
+    );
+  }
+
+  // 6. Extract explicit pages list if mentioned
+  const pagesRe =
+    /\b(?:\d+[\s-]?pages?|pages?\s*:\s*[^.!?\n]+|(?:home|about|menu|contact|shop|pricing|faq)\s*(?:,\s*(?:home|about|menu|contact|shop|pricing|faq))+)\b/gi;
+  for (const match of requestText.matchAll(pagesRe)) {
+    const pagesQuote = match[0].trim();
+    if (!seenQuotes.has(normalise(pagesQuote))) {
+      pushCandidate(`Pages: ${pagesQuote}`, "deliverable", pagesQuote);
+    }
+  }
+
+  // 7. Extract exclusions ("no mobile app")
+  const exclusionRe =
+    /\bno\s+[a-z0-9\s-]{3,28}(?=\s+(?:needed|required)|[.,!\n]|$)/gi;
+  for (const match of requestText.matchAll(exclusionRe)) {
+    const exclQuote = match[0].trim();
+    pushCandidate(`Constraint: ${exclQuote}`, "constraint", exclQuote);
+  }
+
+  // 8. General-purpose clause & feature extractor ("with X, Y, and Z" or comma-separated features)
+  const withClauseRe =
+    /\b(?:with|including|featuring|features?\s*:?)\s+([^.!?\n]+)/gi;
+  for (const match of requestText.matchAll(withClauseRe)) {
+    const segment = match[1];
+    const parts = segment.split(/,|\band\b|\bplus\b/gi);
+    for (const rawPart of parts) {
+      let piece = cleanClause(rawPart);
+      // Trim trailing time/budget tails
+      piece = piece.replace(/\s+\b(?:by|before|within|quickly|asap|later|maybe)\b.*$/i, "").trim();
+      if (
+        piece.length >= 3 &&
+        piece.length <= 55 &&
+        !VAGUE_WORDS.includes(piece.toLowerCase()) &&
+        !/^(?:ignore|mark|rules)/i.test(piece) &&
+        !Array.from(seenQuotes).some(
+          (q) => q.includes(normalise(piece)) || normalise(piece).includes(q)
+        )
+      ) {
+        pushCandidate(
+          piece.charAt(0).toUpperCase() + piece.slice(1),
+          "feature",
+          piece
+        );
+      }
+    }
+  }
+
+  // 8b. Hedged wishlist sentences ("Maybe add reviews later", "Perhaps a blog")
+  const hedgeClauseRe =
+    /\b(?:maybe|perhaps|might|possibly)\s+(?:add|include|build|support|have)?\s*([^.!?\n]+)/gi;
+  for (const match of requestText.matchAll(hedgeClauseRe)) {
+    let piece = cleanClause(match[1]);
+    piece = piece
+      .replace(/\s+\b(?:later|if\s+possible|soon|eventually)\b.*$/i, "")
+      .trim();
+    if (
+      piece.length >= 3 &&
+      piece.length <= 55 &&
+      !VAGUE_WORDS.includes(piece.toLowerCase()) &&
+      !Array.from(seenQuotes).some(
+        (q) => q.includes(normalise(piece)) || normalise(piece).includes(q)
+      )
+    ) {
+      pushCandidate(
+        piece.charAt(0).toUpperCase() + piece.slice(1),
+        "feature",
+        piece
+      );
+    }
+  }
+
+  // 9. Named feature fallback scan across the whole request
   const featurePatterns: Array<{ re: RegExp; label: string }> = [
     { re: /\bonline\s+ordering\b/i, label: "Online ordering" },
     { re: /\bstripe\s+billing\b/i, label: "Stripe billing" },
@@ -91,62 +202,22 @@ export function extractDeterministic(requestText: string): Point[] {
     { re: /\bdark\s+mode\b/i, label: "Dark mode" },
     { re: /\bwhatsapp\s+ordering\b/i, label: "WhatsApp ordering" },
     { re: /\bpayment\s+gateway\b/i, label: "Payment gateway" },
-    { re: /\bbooking\s+(?:system|calendar|form)\b/i, label: "Booking system" },
+    { re: /\bupi\s+checkout\b/i, label: "UPI checkout" },
+    { re: /\bbooking\s+(?:system|calendar|form|portal)\b/i, label: "Booking system" },
     { re: /\bcontact\s+form\b/i, label: "Contact form" },
     { re: /\bmenu\s+(?:page|section)?\b/i, label: "Menu section" },
     { re: /\bphoto\s+gallery\b/i, label: "Photo gallery" },
   ];
   for (const fp of featurePatterns) {
     const q = findExactMatch(requestText, fp.re);
-    if (q) {
-      // Avoid duplicating if already captured inside a deliverable quote
-      if (!seenQuotes.has(normalise(q))) {
-        pushCandidate(fp.label, "feature", q);
-      }
+    if (
+      q &&
+      !Array.from(seenQuotes).some(
+        (existing) => existing.includes(normalise(q)) || normalise(q).includes(existing)
+      )
+    ) {
+      pushCandidate(fp.label, "feature", q);
     }
-  }
-
-  // 4. Extract explicit dates / deadlines
-  const dateRe =
-    /\b(?:by|before|launch(?:ing)?\s+by|due)\s+(?:[a-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|next\s+\w+|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b/i;
-  const dateQuote = findExactMatch(requestText, dateRe);
-  if (dateQuote) {
-    pushCandidate(`Launch ${dateQuote}`, "date", dateQuote);
-  }
-
-  // 5. Extract budget
-  const budgetRe =
-    /(?:budget\s+(?:is|of|around)?\s*)?(?:[$€£₹]\s*\d[\d,]*(?:\.\d+)?k?|\d[\d,]*\s*(?:usd|eur|inr|dollars?))/i;
-  const budgetQuote = findExactMatch(requestText, budgetRe);
-  if (budgetQuote) {
-    pushCandidate(`Budget ${budgetQuote}`, "constraint", budgetQuote);
-  }
-
-  // 6. Extract content ownership / responsibility
-  const respRe =
-    /\b(?:our\s+team|we|i|client)\s+will\s+(?:supply|provide|send|share|handle)\s+[^.!?\n]+/i;
-  const respQuote = findExactMatch(requestText, respRe);
-  if (respQuote) {
-    pushCandidate(
-      respQuote.charAt(0).toUpperCase() + respQuote.slice(1),
-      "responsibility",
-      respQuote
-    );
-  }
-
-  // 7. Extract explicit pages list if mentioned
-  const pagesRe =
-    /\b(?:\d+[\s-]?pages?|pages?\s*:\s*[^.!?\n]+|(?:home|about|menu|contact|shop)\s*(?:,\s*(?:home|about|menu|contact|shop|pricing|faq))+)\b/i;
-  const pagesQuote = findExactMatch(requestText, pagesRe);
-  if (pagesQuote && !seenQuotes.has(normalise(pagesQuote))) {
-    pushCandidate(`Pages: ${pagesQuote}`, "deliverable", pagesQuote);
-  }
-
-  // 8. Extract exclusions ("no mobile app")
-  const exclusionRe = /\bno\s+[a-z0-9\s-]{3,28}(?=\s+(?:needed|required)|[.,!\n]|$)/i;
-  const exclQuote = findExactMatch(requestText, exclusionRe);
-  if (exclQuote) {
-    pushCandidate(`Constraint: ${exclQuote}`, "constraint", exclQuote);
   }
 
   const gated = applyGate(candidates, requestText);
@@ -164,10 +235,10 @@ export function interpretDeterministic(
   const confirmed = points.filter((p) => p.label === "confirmed");
   const textBlob = confirmed.map((p) => p.text.toLowerCase()).join(" ");
 
-  const hasOrder = /order|cart|checkout/i.test(textBlob);
+  const hasOrder = /order|cart|checkout|shop/i.test(textBlob);
   const hasBooking = /book|appointment|reserve|portal/i.test(textBlob);
   const hasBlog = /blog|article|news/i.test(textBlob);
-  const hasPayment = /pay|stripe|billing|checkout/i.test(textBlob);
+  const hasPayment = /pay|stripe|billing|checkout|upi/i.test(textBlob);
 
   const primaryDeliverable =
     confirmed.find((p) => p.category === "deliverable") ?? confirmed[0];
@@ -187,12 +258,12 @@ export function interpretDeterministic(
       },
     ];
 
-    const orderPoint = confirmed.find((p) => /order/i.test(p.text));
+    const orderPoint = confirmed.find((p) => /order|cart/i.test(p.text));
     if (hasOrder && orderPoint) {
       blocks.push({
         id: `${prefix}-order`,
         type: "OrderBlock",
-        title: "Online Ordering",
+        title: orderPoint.text,
         content:
           prefix === "read-a"
             ? "Simple WhatsApp / pickup order form"
@@ -218,7 +289,7 @@ export function interpretDeterministic(
       });
     }
 
-    const payPoint = confirmed.find((p) => /stripe|billing|pay/i.test(p.text));
+    const payPoint = confirmed.find((p) => /stripe|billing|pay|upi/i.test(p.text));
     if (hasPayment && payPoint) {
       blocks.push({
         id: `${prefix}-pay`,
@@ -234,10 +305,9 @@ export function interpretDeterministic(
     return blocks;
   };
 
-  // Reading A: Lean & Direct (WhatsApp / single-page lean)
   const readingA: Reading = {
     id: "reading-a",
-    name: "Reading A — Lean Launch",
+    name: "Reading A: Lean Launch",
     subtitle: "Menu + direct WhatsApp / light ordering",
     blocks: [
       ...makeSaidCore("read-a"),
@@ -260,10 +330,9 @@ export function interpretDeterministic(
     ],
   };
 
-  // Reading B: Full Shop & Checkout
   const readingB: Reading = {
     id: "reading-b",
-    name: "Reading B — Full Shop + Checkout",
+    name: "Reading B: Full Shop + Checkout",
     subtitle: "Multi-page storefront with cart & online payment",
     blocks: [
       ...makeSaidCore("read-b"),
@@ -298,10 +367,9 @@ export function interpretDeterministic(
     ],
   };
 
-  // Reading C: Brand & Gallery Showcase
   const readingC: Reading = {
     id: "reading-c",
-    name: "Reading C — Brand + Gallery",
+    name: "Reading C: Brand + Gallery",
     subtitle: "Story-first editorial site with visual showcase",
     blocks: [
       ...makeSaidCore("read-c"),
@@ -313,27 +381,16 @@ export function interpretDeterministic(
         origin: "assumed",
         decision: "undecided",
       },
-      ...(hasBlog
-        ? [
-            {
-              id: "read-c-blog",
-              type: "FooterBlock" as const,
-              title: "Editorial Footer & Journal",
-              content: "Links, newsletter, and story updates (assumed)",
-              origin: "assumed" as const,
-              decision: "undecided" as const,
-            },
-          ]
-        : [
-            {
-              id: "read-c-footer",
-              type: "FooterBlock" as const,
-              title: "Brand Footer & Socials",
-              content: "Navigation links and social channels (assumed)",
-              origin: "assumed" as const,
-              decision: "undecided" as const,
-            },
-          ]),
+      {
+        id: "read-c-footer",
+        type: "FooterBlock",
+        title: hasBlog ? "Editorial Footer & Journal" : "Brand Footer & Socials",
+        content: hasBlog
+          ? "Links, newsletter, and story updates (assumed)"
+          : "Navigation links and social channels (assumed)",
+        origin: "assumed",
+        decision: "undecided",
+      },
     ],
   };
 
@@ -345,7 +402,8 @@ export function interpretDeterministic(
  * and reconstructs which block types a blind developer would infer.
  */
 export function blindBuildDeterministic(briefText: string): BlockType[] {
-  const confirmedSection = briefText.split(/OPEN\s*\/\s*TO BE CONFIRMED/i)[0] ?? briefText;
+  const confirmedSection =
+    briefText.split(/OPEN\s*\/\s*TO BE CONFIRMED/i)[0] ?? briefText;
   const text = confirmedSection.toLowerCase();
 
   const rebuilt = new Set<BlockType>();
@@ -368,7 +426,7 @@ export function blindBuildDeterministic(briefText: string): BlockType[] {
   if (/\b(?:auth|login|sso|account|authblock)\b/i.test(text)) {
     rebuilt.add("AuthBlock");
   }
-  if (/\b(?:pay|payment|stripe|billing|checkout|paymentblock)\b/i.test(text)) {
+  if (/\b(?:pay|payment|stripe|billing|checkout|upi|paymentblock)\b/i.test(text)) {
     rebuilt.add("PaymentBlock");
   }
   if (/\b(?:pricing|tier|fee|pricingblock)\b/i.test(text)) {
@@ -401,14 +459,18 @@ export function applyReplyDeterministic(
   const changes: ReplyChange[] = [];
 
   for (const incoming of extractedFromReply) {
-    // Try to match a missing or unclear point
     const targetIdx = updated.findIndex((existing) => {
       if (existing.label === "confirmed") return false;
       const eText = existing.text.toLowerCase();
       const iText = `${incoming.text} ${incoming.quote ?? ""}`.toLowerCase();
 
       if (eText.includes("deadline") || /quickly|asap|quick/i.test(eText)) {
-        return incoming.category === "date" || /\b(?:by|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|friday|monday|week)\b/i.test(iText);
+        return (
+          incoming.category === "date" ||
+          /\b(?:by|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|friday|monday|week)\b/i.test(
+            iText
+          )
+        );
       }
       if (eText.includes("budget")) {
         return /budget|[$€£₹]|usd|inr|eur/i.test(iText);
@@ -417,10 +479,15 @@ export function applyReplyDeterministic(
         return /page|home|about|menu|contact|shop/i.test(iText);
       }
       if (eText.includes("content")) {
-        return incoming.category === "responsibility" || /content|photo|logo|copy|supply|send|provide/i.test(iText);
+        return (
+          incoming.category === "responsibility" ||
+          /content|photo|logo|copy|supply|send|provide/i.test(iText)
+        );
       }
       if (/modern|clean|simple/i.test(eText)) {
-        return /style|reference|like|look|design|minimal|warm|clean|modern/i.test(iText);
+        return /style|reference|like|look|design|minimal|warm|clean|modern/i.test(
+          iText
+        );
       }
       if (eText.includes("definition of done")) {
         return /done|finish|launch|accept|work|test/i.test(iText);

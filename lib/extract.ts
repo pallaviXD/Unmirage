@@ -110,20 +110,20 @@ export async function handleExtract(
     );
   }
 
-  // Only serve from cache when running standard AI mode (or deterministic when no key)
+  const hasAnyKey = Boolean(
+    extractOptions?.apiKey ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.LLM_API_KEY?.trim() ||
+      process.env.OLLAMA_BASE_URL?.trim()
+  );
+
   const cached = getCachedPoints(text);
-  if (cached && !allowFallback) {
+  if (cached) {
     return NextResponse.json(
       { points: cached, mode: "ai" },
       { status: 200, headers: corsHeaders }
     );
   }
-
-  const hasAnyKey = Boolean(
-    extractOptions?.apiKey ||
-      process.env.GEMINI_API_KEY?.trim() ||
-      process.env.LLM_API_KEY?.trim()
-  );
 
   // Explicit Plan B fallback mode (used when no API key is configured or user chooses Plan B)
   if (allowFallback && !hasAnyKey) {
@@ -138,7 +138,9 @@ export async function handleExtract(
     const useOpenAiCompatible =
       !extractOptions?.apiKey &&
       !process.env.GEMINI_API_KEY?.trim() &&
-      Boolean(process.env.LLM_API_KEY?.trim());
+      Boolean(
+        process.env.LLM_API_KEY?.trim() || process.env.OLLAMA_BASE_URL?.trim()
+      );
 
     const gatedPoints = useOpenAiCompatible
       ? await callStructuredLlm({
