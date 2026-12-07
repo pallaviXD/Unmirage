@@ -9,8 +9,9 @@ import { useState } from "react";
 const NAV_LINKS = [
   { href: "/", label: "Overview" },
   { href: "/analyze", label: "Analyzer" },
-  { href: "/gate", label: "Provenance Gate" },
+  { href: "/gate", label: "Gate" },
   { href: "/examples", label: "Examples" },
+  { href: "/sponsors", label: "Sponsors" },
 ];
 
 export function Navbar() {
@@ -56,7 +57,7 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                className={`relative px-3.5 py-1.5 text-sm font-medium rounded-full transition-colors ${
                   active
                     ? "text-merino"
                     : "text-venice/80 hover:text-venice"

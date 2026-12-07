@@ -47,12 +47,12 @@ export function Footer() {
           <ul className="space-y-2 text-sm text-merino/85">
             <li>
               <Link href="/" className="hover:text-rock transition-colors">
-                Overview & 3D Prism
+                Overview &amp; 3D Prism
               </Link>
             </li>
             <li>
               <Link href="/analyze" className="hover:text-rock transition-colors">
-                Live Scope Analyzer
+                Live Scope Workbench
               </Link>
             </li>
             <li>
@@ -62,7 +62,12 @@ export function Footer() {
             </li>
             <li>
               <Link href="/examples" className="hover:text-rock transition-colors">
-                Case Studies & Briefs
+                Case Studies &amp; Briefs
+              </Link>
+            </li>
+            <li>
+              <Link href="/sponsors" className="hover:text-rock transition-colors">
+                Sponsors &amp; Diagnostics
               </Link>
             </li>
           </ul>
@@ -82,7 +87,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-merino/15 py-5 px-6 text-center text-xs font-mono text-merino/60">
-        Unmirage &middot; Built with Next.js App Router, Three.js, Framer Motion &amp; Zod
+        Unmirage | Slaygency | CodeAstra India 2026
       </div>
     </footer>
   );

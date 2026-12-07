@@ -1,12 +1,72 @@
 "use client";
 
 import { Check, X, Minus, Eye } from "lucide-react";
-import type { Block, BlockDecision } from "@/lib/schema";
+import type { Block, BlockDecision, BlockType } from "@/lib/schema";
 
 interface XRayBlockCardProps {
   block: Block;
   xray: boolean;
   onDecision: (decision: BlockDecision) => void;
+}
+
+function BlockWireframe({
+  type,
+  inverted,
+}: {
+  type: BlockType;
+  inverted: boolean;
+}) {
+  const bar = inverted ? "bg-merino/30" : "bg-venice/15";
+  const accent = inverted ? "bg-rock" : "bg-venice";
+
+  switch (type) {
+    case "HeroBlock":
+      return (
+        <div className="space-y-1.5 py-1">
+          <div className={`h-2.5 w-3/4 rounded ${accent}`} />
+          <div className={`h-1.5 w-1/2 rounded ${bar}`} />
+          <div className={`h-4 w-16 rounded-full ${accent} opacity-80`} />
+        </div>
+      );
+    case "MenuBlock":
+      return (
+        <div className="grid grid-cols-2 gap-1.5 py-1">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className={`h-4 rounded ${bar}`} />
+          ))}
+        </div>
+      );
+    case "OrderBlock":
+      return (
+        <div className="flex items-center gap-2 py-1">
+          <div className={`h-5 flex-1 rounded ${bar}`} />
+          <div className={`h-5 w-14 rounded-full ${accent}`} />
+        </div>
+      );
+    case "GalleryBlock":
+      return (
+        <div className="grid grid-cols-3 gap-1.5 py-1">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className={`h-6 rounded ${bar}`} />
+          ))}
+        </div>
+      );
+    case "PaymentBlock":
+    case "PricingBlock":
+      return (
+        <div className="flex gap-1.5 py-1">
+          <div className={`h-6 flex-1 rounded ${bar}`} />
+          <div className={`h-6 flex-1 rounded ${accent} opacity-75`} />
+        </div>
+      );
+    default:
+      return (
+        <div className="space-y-1.5 py-1">
+          <div className={`h-2 w-2/3 rounded ${bar}`} />
+          <div className={`h-2 w-1/2 rounded ${bar}`} />
+        </div>
+      );
+  }
 }
 
 export function XRayBlockCard({
@@ -22,7 +82,6 @@ export function XRayBlockCard({
   const isSaid = effectiveOrigin === "said";
   const isChosen = effectiveOrigin === "chosen";
 
-  // Visual style reflects X-Ray state (border style + fill + label, never color alone)
   const containerStyle = isChosen
     ? "bg-venice text-merino border-2 border-venice-deep shadow-sm"
     : isSaid
@@ -30,7 +89,7 @@ export function XRayBlockCard({
     : "bg-merino-light/80 border-2 border-dashed border-rock text-venice-deep";
 
   return (
-    <div className={`rounded-2xl p-4 transition-all space-y-3 ${containerStyle}`}>
+    <div className={`rounded-2xl p-4 transition-all space-y-2.5 ${containerStyle}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <span
@@ -61,6 +120,17 @@ export function XRayBlockCard({
         )}
       </div>
 
+      {/* Miniature Block Wireframe */}
+      <div
+        className={`rounded-xl px-2.5 py-1.5 border ${
+          isChosen
+            ? "bg-merino/10 border-merino/15"
+            : "bg-merino-light/90 border-merino-border"
+        }`}
+      >
+        <BlockWireframe type={block.type} inverted={isChosen} />
+      </div>
+
       <p
         className={`text-xs leading-relaxed ${
           isChosen ? "text-merino/85" : "text-venice-deep/80"
@@ -76,10 +146,10 @@ export function XRayBlockCard({
           }`}
         >
           {isSaid && block.linkedQuote
-            ? `SAID · "${block.linkedQuote}"`
+            ? `SAID | "${block.linkedQuote}"`
             : isChosen
-            ? "CHOSEN · by client"
-            : "ASSUMED · nobody asked"}
+            ? "CHOSEN | by client"
+            : "ASSUMED | nobody asked"}
         </p>
       )}
 

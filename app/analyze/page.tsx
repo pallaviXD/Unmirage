@@ -22,6 +22,9 @@ import {
   Edit3,
   MessageSquarePlus,
   RotateCcw,
+  BookOpen,
+  Database,
+  Activity,
 } from "lucide-react";
 import { EXAMPLE_BRIEFS } from "@/lib/examples-data";
 import { XRayBlockCard } from "@/components/XRayBlockCard";
@@ -72,6 +75,12 @@ function AnalyzeWorkbench() {
   const [modeUsed, setModeUsed] = useState<"ai" | "deterministic_fallback" | null>(
     null
   );
+  const [backendHealth, setBackendHealth] = useState<{
+    provider: string;
+    model: string;
+    inkloomConfigured: boolean;
+    adaptionConfigured: boolean;
+  } | null>(null);
 
   // Stage 1 state
   const [points, setPoints] = useState<Point[] | null>(null);
@@ -86,23 +95,50 @@ function AnalyzeWorkbench() {
   );
   const [xray, setXray] = useState(true);
 
-  // Stage 3 state
+  // Stage 3 state + InkLoom sponsor publish
   const [briefData, setBriefData] = useState<BriefResponse | null>(null);
   const [editableBriefText, setEditableBriefText] = useState("");
-  const [copiedType, setCopiedType] = useState<"brief" | "questions" | null>(
-    null
-  );
+  const [copiedType, setCopiedType] = useState<
+    "brief" | "questions" | "mdx" | null
+  >(null);
+  const [inkloomResult, setInkloomResult] = useState<{
+    status: string;
+    message: string;
+    mdx: string;
+    pageId?: string;
+  } | null>(null);
 
-  // Stage 4 state
+  // Stage 4 state + Adaption Labs sponsor sync
   const [blindResult, setBlindResult] = useState<BlindTestResponse | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replyChanges, setReplyChanges] = useState<ReplyChange[] | null>(null);
+  const [adaptionResult, setAdaptionResult] = useState<{
+    status: string;
+    message: string;
+    jsonl: string;
+    datasetId?: string;
+  } | null>(null);
 
   // Shared UI status
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore saved localStorage state on mount (unless preset query param provided)
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.llm) {
+          setBackendHealth({
+            provider: data.llm.provider,
+            model: data.llm.model,
+            inkloomConfigured: Boolean(data.sponsors?.inkloom?.configured),
+            adaptionConfigured: Boolean(data.sponsors?.adaption?.configured),
+          });
+        }
+      })
+      .catch(() => null);
+  }, []);
+
   useEffect(() => {
     if (presetParam) {
       const found = EXAMPLE_BRIEFS.find((b) => b.id === presetParam);
@@ -112,6 +148,8 @@ function AnalyzeWorkbench() {
         setReadings(null);
         setBriefData(null);
         setBlindResult(null);
+        setInkloomResult(null);
+        setAdaptionResult(null);
         setStage(1);
         return;
       }
@@ -137,7 +175,6 @@ function AnalyzeWorkbench() {
     }
   }, [presetParam]);
 
-  // Save state to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -177,7 +214,7 @@ function AnalyzeWorkbench() {
     return readings.flatMap((r) => r.blocks);
   }, [readings]);
 
-  // --- Stage 1: Extract ---
+  // Stage 1: Extract
   async function handleExtract(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -202,6 +239,8 @@ function AnalyzeWorkbench() {
       setBriefData(null);
       setBlindResult(null);
       setReplyChanges(null);
+      setInkloomResult(null);
+      setAdaptionResult(null);
       setActiveTab("all");
     } catch {
       setError("Network error while calling /api/extract.");
@@ -229,7 +268,7 @@ function AnalyzeWorkbench() {
     setEditValue("");
   }
 
-  // --- Stage 2: Interpret (3 Readings) ---
+  // Stage 2: Interpret (3 Readings)
   async function handleGenerateReadings() {
     if (!points) return;
     setLoading(true);
@@ -288,7 +327,7 @@ function AnalyzeWorkbench() {
     );
   }
 
-  // --- Stage 3: Smart Merge & Brief ---
+  // Stage 3: Smart Merge & Brief
   async function handleBuildBrief(overrideBlocks?: Block[]) {
     if (!points) return;
     setLoading(true);
@@ -311,6 +350,7 @@ function AnalyzeWorkbench() {
       }
       setBriefData(data);
       setEditableBriefText(data.briefText);
+      setInkloomResult(null);
       setStage(3);
     } catch {
       setError("Network error while calling /api/brief.");
@@ -333,7 +373,34 @@ function AnalyzeWorkbench() {
     handleBuildBrief(nextReadings.flatMap((r) => r.blocks));
   }
 
-  // --- Stage 4: Blind Builder Test & Reply ---
+  async function handlePublishInkloom() {
+    if (!briefData) return;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/sponsors/inkloom", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Unmirage Verified Project Brief",
+          briefText: editableBriefText,
+          briefFields: briefData.briefFields,
+          checklist: briefData.checklist,
+          questions: briefData.questions,
+          status: briefData.status,
+        }),
+      });
+      const data = await res.json();
+      setInkloomResult(data);
+    } catch {
+      setError("Failed to call /api/sponsors/inkloom.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Stage 4: Blind Builder Test & Reply + Adaption Sync
   async function handleRunBlindTest() {
     if (!editableBriefText.trim()) return;
     setLoading(true);
@@ -395,7 +462,37 @@ function AnalyzeWorkbench() {
     }
   }
 
-  async function copyContent(kind: "brief" | "questions") {
+  async function handleSyncAdaption() {
+    if (!points) return;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/sponsors/adaption", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestText: text,
+          points,
+          blindTest: blindResult,
+        }),
+      });
+      const data = await res.json();
+      setAdaptionResult(data);
+    } catch {
+      setError("Failed to call /api/sponsors/adaption.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function copyContent(kind: "brief" | "questions" | "mdx") {
+    if (kind === "mdx" && inkloomResult) {
+      await navigator.clipboard.writeText(inkloomResult.mdx);
+      setCopiedType("mdx");
+      setTimeout(() => setCopiedType(null), 2000);
+      return;
+    }
     if (!briefData) return;
     const payload =
       kind === "brief"
@@ -415,6 +512,8 @@ function AnalyzeWorkbench() {
     setBriefData(null);
     setBlindResult(null);
     setReplyChanges(null);
+    setInkloomResult(null);
+    setAdaptionResult(null);
     setError(null);
     setStage(1);
   }
@@ -424,18 +523,24 @@ function AnalyzeWorkbench() {
 
   return (
     <div className="pt-28 pb-24 px-6 max-w-7xl mx-auto space-y-8">
-      {/* Header + Mode Banner */}
+      {/* Header + Live Backend Diagnostics Pill */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs uppercase tracking-[0.22em] text-venice font-semibold">
               End-to-End Scope Workbench
             </span>
+            {backendHealth && (
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-venice text-merino">
+                <Activity className="w-3 h-3 text-rock" />
+                Backend: {backendHealth.provider} ({backendHealth.model})
+              </span>
+            )}
             {modeUsed && (
               <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rock-mist text-venice font-semibold border border-rock">
                 {modeUsed === "ai"
-                  ? "Live AI + Provenance Gate"
-                  : "Plan B: Deterministic Rule Engine (No Key Needed)"}
+                  ? "Last Run: Live AI + Gate"
+                  : "Last Run: Plan B Deterministic"}
               </span>
             )}
           </div>
@@ -444,7 +549,7 @@ function AnalyzeWorkbench() {
           </h1>
           <p className="text-venice-deep/75 text-sm sm:text-base">
             Move from raw request &rarr; verified labels &rarr; 3 X-Ray readings
-            &rarr; source-traced brief &rarr; Blind Builder verification.
+            &rarr; InkLoom-ready brief &rarr; Blind Builder &amp; Adaption evals.
           </p>
         </div>
 
@@ -459,6 +564,8 @@ function AnalyzeWorkbench() {
                 setReadings(null);
                 setBriefData(null);
                 setBlindResult(null);
+                setInkloomResult(null);
+                setAdaptionResult(null);
                 setError(null);
                 setStage(1);
               }}
@@ -484,25 +591,25 @@ function AnalyzeWorkbench() {
           [
             {
               s: 1 as Stage,
-              title: "01 · Paste & Review",
+              title: "01 | Paste & Review",
               icon: Sparkles,
               unlocked: true,
             },
             {
               s: 2 as Stage,
-              title: "02 · 3 Readings + X-Ray",
+              title: "02 | 3 Readings + X-Ray",
               icon: Eye,
               unlocked: Boolean(readings),
             },
             {
               s: 3 as Stage,
-              title: "03 · Merge & Brief",
+              title: "03 | Merge & InkLoom",
               icon: FileText,
               unlocked: Boolean(briefData),
             },
             {
               s: 4 as Stage,
-              title: "04 · Blind Test & Reply",
+              title: "04 | Blind Test & Adaption",
               icon: GitCompare,
               unlocked: Boolean(blindResult || briefData),
             },
@@ -595,7 +702,7 @@ function AnalyzeWorkbench() {
                 />
                 <span>
                   Enable <strong>Plan B Deterministic Fallback</strong> if no AI
-                  key / quota is available
+                  key / quota is configured
                 </span>
               </label>
 
@@ -824,9 +931,10 @@ function AnalyzeWorkbench() {
                 Three Concrete Readings
               </h2>
               <p className="text-xs text-venice-deep/75">
-                Toggle <strong>X-Ray</strong> to see what was <strong>SAID</strong>{" "}
-                (solid), <strong>CHOSEN</strong> (filled), or{" "}
-                <strong>ASSUMED</strong> (dashed). Only kept blocks enter your brief.
+                Toggle <strong>X-Ray</strong> to see what was{" "}
+                <strong>SAID</strong> (solid), <strong>CHOSEN</strong> (filled),
+                or <strong>ASSUMED</strong> (dashed). Only kept blocks enter your
+                brief.
               </p>
             </div>
 
@@ -898,10 +1006,9 @@ function AnalyzeWorkbench() {
         </div>
       )}
 
-      {/* STAGE 3: SMART MERGE & BRIEF */}
+      {/* STAGE 3: SMART MERGE, BRIEF & INKLOOM PUBLISH */}
       {stage === 3 && briefData && (
         <div className="space-y-6">
-          {/* Conflict Flags */}
           {briefData.conflicts.length > 0 && (
             <div className="space-y-2">
               {briefData.conflicts.map((c) => (
@@ -932,7 +1039,6 @@ function AnalyzeWorkbench() {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Draft Brief & Checklist */}
             <div className="lg:col-span-7 space-y-5">
               <div className="rounded-3xl bg-merino-light border border-merino-border p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -945,7 +1051,7 @@ function AnalyzeWorkbench() {
                     </h2>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => copyContent("brief")}
@@ -964,6 +1070,16 @@ function AnalyzeWorkbench() {
                     <button
                       type="button"
                       disabled={loading}
+                      onClick={handlePublishInkloom}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-merino border border-venice/30 hover:bg-rock-mist text-venice text-xs font-semibold px-4 py-2"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Publish to InkLoom Docs</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={loading}
                       onClick={handleRunBlindTest}
                       className="inline-flex items-center gap-1.5 rounded-full bg-venice hover:bg-venice-deep text-merino text-xs font-semibold px-4 py-2"
                     >
@@ -974,13 +1090,36 @@ function AnalyzeWorkbench() {
                 </div>
 
                 <textarea
-                  rows={10}
+                  rows={9}
                   value={editableBriefText}
                   onChange={(e) => setEditableBriefText(e.target.value)}
                   className="w-full rounded-2xl bg-merino border border-merino-border p-4 font-mono text-xs text-venice-deep leading-relaxed outline-none focus:border-venice"
                 />
 
-                {/* Deliverables Checklist */}
+                {/* InkLoom Sponsor Output Drawer */}
+                {inkloomResult && (
+                  <div className="rounded-2xl bg-merino border border-venice/25 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-venice">
+                        InkLoom Sponsor Integration ({inkloomResult.status})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyContent("mdx")}
+                        className="font-mono text-xs text-venice underline"
+                      >
+                        {copiedType === "mdx" ? "Copied MDX!" : "Copy MDX"}
+                      </button>
+                    </div>
+                    <p className="text-xs text-venice-deep/80">
+                      {inkloomResult.message}
+                    </p>
+                    <pre className="rounded-xl bg-venice-deep text-merino p-3 text-[11px] font-mono overflow-x-auto max-h-48">
+                      {inkloomResult.mdx}
+                    </pre>
+                  </div>
+                )}
+
                 <div className="space-y-2 pt-2">
                   <h3 className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
                     Deliverables Checklist
@@ -1009,7 +1148,6 @@ function AnalyzeWorkbench() {
               </div>
             </div>
 
-            {/* Right: Prioritised Client Questions */}
             <div className="lg:col-span-5 rounded-3xl bg-venice text-merino p-6 space-y-4 shadow-lg">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -1061,174 +1199,201 @@ function AnalyzeWorkbench() {
         </div>
       )}
 
-      {/* STAGE 4: BLIND BUILDER TEST & CLIENT REPLY */}
+      {/* STAGE 4: BLIND BUILDER TEST, CLIENT REPLY & ADAPTION LABS SYNC */}
       {stage === 4 && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Blind Builder Diff */}
-          <div className="lg:col-span-6 rounded-3xl bg-merino-light border border-merino-border p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
-                  Blind Builder Comparison
-                </span>
-                <h2 className="font-display text-2xl font-bold text-venice">
-                  Rebuilt From Brief Alone
-                </h2>
-              </div>
-              {blindResult && (
-                <span className="font-mono text-lg font-bold px-3.5 py-1 rounded-full bg-venice text-merino">
-                  {blindResult.matchScore}% match
-                </span>
-              )}
-            </div>
-
-            {!blindResult ? (
-              <button
-                type="button"
-                onClick={handleRunBlindTest}
-                className="rounded-full bg-venice text-merino font-semibold text-sm px-6 py-3"
-              >
-                Run Blind Builder Test
-              </button>
-            ) : (
-              <div className="space-y-4">
-                <p className="text-sm text-venice-deep/85 bg-merino rounded-2xl p-4 border border-merino-border">
-                  {blindResult.summary}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-2xl bg-venice text-merino p-4 space-y-2">
-                    <p className="font-mono text-xs uppercase text-rock">
-                      Rebuilt Block Types ({blindResult.rebuiltBlocks.length})
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {blindResult.rebuiltBlocks.map((b) => (
-                        <span
-                          key={b}
-                          className="font-mono text-[11px] bg-merino/15 px-2.5 py-1 rounded-lg"
-                        >
-                          {b}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl bg-rock-mist border border-rock p-4 space-y-2">
-                    <p className="font-mono text-xs uppercase text-venice font-semibold">
-                      Differences (Missing / Guessed)
-                    </p>
-                    {blindResult.missing.length === 0 &&
-                    blindResult.guessed.length === 0 ? (
-                      <p className="text-xs text-venice">
-                        Zero missing or guessed blocks.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5 text-xs font-mono">
-                        {blindResult.missing.map((m) => (
-                          <div key={m} className="text-red-800">
-                            - missing: {m}
-                          </div>
-                        ))}
-                        {blindResult.guessed.map((g) => (
-                          <div key={g} className="text-venice">
-                            + guessed: {g} (builder guessed)
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-6 rounded-3xl bg-merino-light border border-merino-border p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
+                    Blind Builder Comparison
+                  </span>
+                  <h2 className="font-display text-2xl font-bold text-venice">
+                    Rebuilt From Brief Alone
+                  </h2>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Client Reply Update */}
-          <div className="lg:col-span-6 rounded-3xl bg-merino-light border border-merino-border p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
-                  Client Reply Update
-                </span>
-                <h2 className="font-display text-2xl font-bold text-venice">
-                  Paste Client Answer
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setReplyText(
-                    "Launch by Dec 20. Budget is $1,500. Pages: Home, Menu, Contact. Our team will send all photos and prices by Friday."
-                  )
-                }
-                className="text-xs font-mono text-venice underline underline-offset-4"
-              >
-                Fill Sample Reply
-              </button>
-            </div>
-
-            <form onSubmit={handleApplyReply} className="space-y-3">
-              <textarea
-                rows={4}
-                value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Paste the client's reply to your questions..."
-                className="w-full rounded-2xl bg-merino border border-merino-border p-3.5 text-sm text-venice-deep outline-none focus:border-venice"
-              />
-              <button
-                type="submit"
-                disabled={loading || !replyText.trim()}
-                className="inline-flex items-center gap-2 rounded-full bg-venice hover:bg-venice-deep disabled:opacity-50 text-merino font-semibold text-xs px-5 py-2.5"
-              >
-                <MessageSquarePlus className="w-4 h-4" />
-                <span>Apply Reply &amp; Re-Verify</span>
-              </button>
-            </form>
-
-            {replyChanges && (
-              <div className="space-y-2 pt-2">
-                <div className="flex items-center justify-between">
-                  <p className="font-mono text-xs uppercase text-venice font-semibold">
-                    Updated Lines ({replyChanges.length})
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleBuildBrief()}
-                    className="text-xs font-semibold text-venice underline"
-                  >
-                    Refresh Brief &rarr;
-                  </button>
-                </div>
-
-                {replyChanges.length === 0 ? (
-                  <p className="text-xs text-venice-deep/75">
-                    No unclear/missing items matched in that reply.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {replyChanges.map((ch, idx) => (
-                      <li
-                        key={idx}
-                        className="rounded-xl bg-merino border border-merino-border p-3 text-xs space-y-1"
-                      >
-                        <div className="font-mono text-venice font-bold">
-                          {ch.previousLabel.toUpperCase()} &rarr;{" "}
-                          {ch.newLabel.toUpperCase()}
-                        </div>
-                        <div className="font-semibold text-venice-deep">
-                          {ch.newValue}
-                        </div>
-                        {ch.quote && (
-                          <div className="font-mono text-[11px] text-venice/70">
-                            quote: &ldquo;{ch.quote}&rdquo;
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                {blindResult && (
+                  <span className="font-mono text-lg font-bold px-3.5 py-1 rounded-full bg-venice text-merino">
+                    {blindResult.matchScore}% match
+                  </span>
                 )}
               </div>
-            )}
+
+              {!blindResult ? (
+                <button
+                  type="button"
+                  onClick={handleRunBlindTest}
+                  className="rounded-full bg-venice text-merino font-semibold text-sm px-6 py-3"
+                >
+                  Run Blind Builder Test
+                </button>
+              ) : (
+                <div className="space-y-4">
+                  <p className="text-sm text-venice-deep/85 bg-merino rounded-2xl p-4 border border-merino-border">
+                    {blindResult.summary}
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="rounded-2xl bg-venice text-merino p-4 space-y-2">
+                      <p className="font-mono text-xs uppercase text-rock">
+                        Rebuilt Block Types ({blindResult.rebuiltBlocks.length})
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {blindResult.rebuiltBlocks.map((b) => (
+                          <span
+                            key={b}
+                            className="font-mono text-[11px] bg-merino/15 px-2.5 py-1 rounded-lg"
+                          >
+                            {b}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-rock-mist border border-rock p-4 space-y-2">
+                      <p className="font-mono text-xs uppercase text-venice font-semibold">
+                        Differences (Missing / Guessed)
+                      </p>
+                      {blindResult.missing.length === 0 &&
+                      blindResult.guessed.length === 0 ? (
+                        <p className="text-xs text-venice">
+                          Zero missing or guessed blocks.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5 text-xs font-mono">
+                          {blindResult.missing.map((m) => (
+                            <div key={m} className="text-red-800">
+                              - missing: {m}
+                            </div>
+                          ))}
+                          {blindResult.guessed.map((g) => (
+                            <div key={g} className="text-venice">
+                              + guessed: {g} (builder guessed)
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Adaption Labs Sponsor Sync */}
+              <div className="pt-2 border-t border-merino-border space-y-3">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleSyncAdaption}
+                  className="inline-flex items-center gap-2 rounded-full bg-merino border border-venice/30 hover:bg-rock-mist text-venice font-semibold text-xs px-4 py-2.5"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Export Eval Dataset to Adaption Labs</span>
+                </button>
+
+                {adaptionResult && (
+                  <div className="rounded-2xl bg-merino border border-venice/25 p-3.5 space-y-2">
+                    <p className="font-mono text-xs font-bold text-venice">
+                      Adaption Labs ({adaptionResult.status})
+                    </p>
+                    <p className="text-xs text-venice-deep/80">
+                      {adaptionResult.message}
+                    </p>
+                    <pre className="rounded-xl bg-venice-deep text-merino p-3 text-[11px] font-mono overflow-x-auto max-h-40">
+                      {adaptionResult.jsonl}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 rounded-3xl bg-merino-light border border-merino-border p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
+                    Client Reply Update
+                  </span>
+                  <h2 className="font-display text-2xl font-bold text-venice">
+                    Paste Client Answer
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReplyText(
+                      "Launch by Dec 20. Budget is $1,500. Pages: Home, Menu, Contact. Our team will send all photos and prices by Friday."
+                    )
+                  }
+                  className="text-xs font-mono text-venice underline underline-offset-4"
+                >
+                  Fill Sample Reply
+                </button>
+              </div>
+
+              <form onSubmit={handleApplyReply} className="space-y-3">
+                <textarea
+                  rows={4}
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Paste the client's reply to your questions..."
+                  className="w-full rounded-2xl bg-merino border border-merino-border p-3.5 text-sm text-venice-deep outline-none focus:border-venice"
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !replyText.trim()}
+                  className="inline-flex items-center gap-2 rounded-full bg-venice hover:bg-venice-deep disabled:opacity-50 text-merino font-semibold text-xs px-5 py-2.5"
+                >
+                  <MessageSquarePlus className="w-4 h-4" />
+                  <span>Apply Reply &amp; Re-Verify</span>
+                </button>
+              </form>
+
+              {replyChanges && (
+                <div className="space-y-2 pt-2">
+                  <div className="flex items-center justify-between">
+                    <p className="font-mono text-xs uppercase text-venice font-semibold">
+                      Updated Lines ({replyChanges.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleBuildBrief()}
+                      className="text-xs font-semibold text-venice underline"
+                    >
+                      Refresh Brief &rarr;
+                    </button>
+                  </div>
+
+                  {replyChanges.length === 0 ? (
+                    <p className="text-xs text-venice-deep/75">
+                      No unclear/missing items matched in that reply.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {replyChanges.map((ch, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-xl bg-merino border border-merino-border p-3 text-xs space-y-1"
+                        >
+                          <div className="font-mono text-venice font-bold">
+                            {ch.previousLabel.toUpperCase()} &rarr;{" "}
+                            {ch.newLabel.toUpperCase()}
+                          </div>
+                          <div className="font-semibold text-venice-deep">
+                            {ch.newValue}
+                          </div>
+                          {ch.quote && (
+                            <div className="font-mono text-[11px] text-venice/70">
+                              quote: &ldquo;{ch.quote}&rdquo;
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
