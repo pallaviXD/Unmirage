@@ -26,7 +26,7 @@ export default function ExamplesPage() {
         </h1>
         <p className="text-venice-deep/80 text-base sm:text-lg">
           Explore how Unmirage separates confirmed commitments from hedged
-          wishlists, vague modifiers, and adversarial prompt injections—then load
+          wishlists, vague modifiers, and adversarial prompt injections, then load
           any brief directly into the live Analyzer.
         </p>
       </motion.div>

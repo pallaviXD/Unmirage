@@ -8,7 +8,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Unmirage — Dissolve Vague Scope Before You Build",
+  title: "Unmirage | Dissolve Vague Scope Before You Build",
   description:
     "Turn ambiguous client requests into verified confirmed points, flagged uncertainties, and missing scope items with a deterministic provenance gate.",
 };

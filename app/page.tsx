@@ -141,7 +141,7 @@ export default function HomePage() {
                 &ldquo;modern website, online ordering, quickly&rdquo;
               </span>
               . Most LLMs hallucinate certainty. <strong>Unmirage</strong> runs
-              every claim through a deterministic provenance gate—so only
+              every claim through a deterministic provenance gate, so only
               verified quotes earn <em>Confirmed</em>.
             </motion.p>
 

@@ -253,14 +253,14 @@ export default function GateExplorerPage() {
           <div className="rounded-3xl bg-merino-light border border-merino-border p-6 space-y-3">
             {[
               {
-                title: "Step 1 — Quote provided",
+                title: "Step 1: Quote provided",
                 pass: inspection.hasQuote,
                 detail: inspection.hasQuote
                   ? `Normalised quote: "${inspection.normQuote}"`
                   : "No quote provided -> returns missing",
               },
               {
-                title: "Step 2 — Verbatim indexOf check",
+                title: "Step 2: Verbatim indexOf check",
                 pass: inspection.matchIndex >= 0,
                 detail:
                   inspection.matchIndex >= 0
@@ -270,7 +270,7 @@ export default function GateExplorerPage() {
                     : "Skipped (no quote)",
               },
               {
-                title: "Step 3 — Sentence negation / hedge check",
+                title: "Step 3: Sentence negation / hedge check",
                 pass:
                   inspection.matchIndex >= 0 &&
                   inspection.result === "confirmed",
@@ -282,7 +282,7 @@ export default function GateExplorerPage() {
                   : "Awaiting valid quote match",
               },
               {
-                title: "Step 4 — Vague word & keyword overlap check",
+                title: "Step 4: Vague word & keyword overlap check",
                 pass: inspection.result === "confirmed",
                 warn: inspection.result === "unclear",
                 detail:

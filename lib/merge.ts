@@ -156,7 +156,7 @@ export function buildQuestions(
       id: "q-ordering-payment",
       priority: 2,
       question:
-        "For online ordering, do customers pay online, on pickup, or on delivery—and who receives incoming orders?",
+        "For online ordering, do customers pay online, on pickup, or on delivery, and who receives incoming orders?",
       reason: "Online payment and fulfilment change the build",
       targetLabel: "missing",
     });
