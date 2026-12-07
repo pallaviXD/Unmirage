@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+:root {
+  --merino: #f5eedd;
+  --merino-light: #faf6ec;
+  --merino-border: #dfd4bb;
+  --rock-blue: #84b3ce;
+  --rock-mist: #d7e7f1;
+  --venice-blue: #14537b;
+  --venice-deep: #0b324c;
+  --font-fraunces: "Fraunces Variable", Georgia, serif;
+  --font-jakarta: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-jetbrains: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-merino: var(--merino);
+  --color-merino-light: var(--merino-light);
+  --color-merino-border: var(--merino-border);
+  --color-rock: var(--rock-blue);
+  --color-rock-mist: var(--rock-mist);
+  --color-venice: var(--venice-blue);
+  --color-venice-deep: var(--venice-deep);
+
+  --font-display: var(--font-fraunces);
+  --font-sans: var(--font-jakarta);
+  --font-mono: var(--font-jetbrains);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--merino);
+  color: var(--venice-deep);
+  font-family: var(--font-jakarta);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-fraunces);
+  font-variation-settings: "SOFT" 65, "WONK" 1;
+}
+
+::selection {
+  background-color: var(--venice-blue);
+  color: var(--merino);
+}
+
+/* Subtle editorial paper grain overlay */
+.paper-grain {
+  background-image: radial-gradient(
+    rgba(20, 83, 123, 0.06) 1px,
+    transparent 0
+  );
+  background-size: 22px 22px;
+}
+
+/* Animated marquee track */
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--merino);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rock-blue);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--venice-blue);
+}
