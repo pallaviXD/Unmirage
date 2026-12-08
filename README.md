@@ -10,9 +10,17 @@
 [![Vitest](https://img.shields.io/badge/Tests-25_Passing-14537B?style=for-the-badge&logo=vitest&logoColor=F5EEDD)](./tests)
 [![CodeAstra India 2026](https://img.shields.io/badge/CodeAstra_India_2026-Slaygency-84B3CE?style=for-the-badge)](https://wecodecoders.in/events/codeastra-india)
 
-[Live Architecture](#system-architecture) &bull; [4-Stage Flow](#4-stage-workflow) &bull; [Provenance Gate](#provenance-gate-rules) &bull; [API Contract](#api-route-contract) &bull; [Quick Start](#quick-start)
+[Live Demo Walkthrough](#live-walkthrough) &bull; [Screen Gallery](#screen-gallery) &bull; [System Architecture](#system-architecture) &bull; [Provenance Gate](#provenance-gate-rules) &bull; [Deployment](#deploy-to-vercel) &bull; [Quick Start](#quick-start)
 
 </div>
+
+---
+
+## Live Walkthrough
+
+![Unmirage 4-Stage Walkthrough](./docs/unmirage-demo.gif)
+
+> Watch the full 1280x720 HD video walkthrough: [unmirage-demo.mp4](./docs/unmirage-demo.mp4)
 
 ---
 
@@ -22,7 +30,7 @@ Clients paste short, ambiguous requests like:
 
 > *"I need a modern website for my bakery, with online ordering, quickly."*
 
-Generic AI tools turn that ambiguity into fluent, confident specs that hide unspoken assumptions. **Unmirage** splits extraction from verification: AI proposes atomic claims and architectural readings, while **deterministic TypeScript code** decides what is actually `CONFIRMED`, `UNCLEAR`, or `MISSING`.
+Generic AI tools turn ambiguity into fluent specs that hide unspoken assumptions. **Unmirage** separates extraction from verification: AI proposes atomic claims and architectural readings, while **deterministic TypeScript code** decides what is actually `CONFIRMED`, `UNCLEAR`, or `MISSING`.
 
 | Capability | Plain AI Generator | Unmirage |
 | --- | --- | --- |
@@ -32,6 +40,39 @@ Generic AI tools turn that ambiguity into fluent, confident specs that hide unsp
 | **Prompt injection immunity** | Often obeys pasted instructions | Input treated as untrusted data; gate enforces verbatim quote + hedge checks |
 | **Handoff verification** | Assumes brief is clear | **Blind Builder Test** rebuilds from the brief alone and diffs `missing` vs `guessed` |
 | **Failure resilience** | Crashes or hallucinates | **2 retries with validation feedback** + deterministic Plan B rule engine |
+
+---
+
+## Screen Gallery
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/01-hero-3d.png" alt="Unmirage 3D Landing Page" />
+      <p align="center"><strong>Landing &amp; Interactive 3D Mirage Prism</strong></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/02-extract-gate.png" alt="Stage 1 Extract and Provenance Gate" />
+      <p align="center"><strong>Stage 1: Extract &amp; Provenance Highlighter</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/03-xray-readings.png" alt="Stage 2 Three Scope Readings with X-Ray" />
+      <p align="center"><strong>Stage 2: 3 Scope Readings + X-Ray Overlay</strong></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/04-brief-questions.png" alt="Stage 3 Source-Traced Brief and Ranked Questions" />
+      <p align="center"><strong>Stage 3: Smart Merge, Brief &amp; Ranked Questions</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="./docs/screenshots/05-blind-handoff.png" alt="Stage 4 Blind Handoff, Reply Update, and Adaption Labs Export" width="72%" />
+      <p align="center"><strong>Stage 4: Blind Builder Check, Client Reply Diff &amp; Adaption Labs JSONL Sync</strong></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -68,23 +109,6 @@ stateDiagram-v2
 
 ---
 
-## 4-Stage Workflow
-
-| Stage | Screen | What Happens |
-| --- | --- | --- |
-| **01. Extract & Verify** | `/analyze` | Paste up to 4,000 chars. Inspect `Confirmed`, `Unclear`, and `Missing` items with live **Source Quote Highlighting** and manual **Resolve** (`client_choice`). |
-| **02. 3 Scope Readings** | `/analyze` | View 3 concrete interpretations (`Lean Launch`, `Full Shop + Checkout`, `Brand + Gallery`) with miniature block wireframes and **X-Ray** (`SAID` solid, `CHOSEN` filled, `ASSUMED` dashed). |
-| **03. Merge & Export Brief** | `/analyze` | Smart Merge flags removed `"said"` facts or `one page + shop page` conflicts, outputs a brief built strictly from `said + chosen` items, ranks client questions, and exports `.md`. |
-| **04. Blind Handoff & Reply** | `/analyze` | Runs the Blind Builder on the brief alone to catch `missing` or `guessed` blocks, applies client replies line-by-line through the gate, and syncs/exports Adaption Labs `.jsonl` evaluation datasets. |
-
-Additional interactive pages:
-* **`/`**: Interactive 3D Mirage Prism (Three.js WebGL + Scroll Choreography + Scope Clarity Lens)
-* **`/gate`**: Live interactive playground testing `lib/gate.ts` rule by rule
-* **`/examples`**: Curated case studies (`Bakery`, `B2B SaaS`, `Adversarial Prompt Injection`)
-* **`/sponsors`**: Live `GET /api/health` diagnostics and partner integrations
-
----
-
 ## Provenance Gate Rules (`lib/gate.ts`)
 
 1. If `source === "client_choice"` and text is non-empty: `confirmed`
@@ -94,6 +118,21 @@ Additional interactive pages:
 5. If `quote` contains vague qualifiers (`modern`, `simple`, `clean`, `quick`, `quickly`, `asap`, `nice`, `good`, `professional`, `user-friendly`): `unclear`
 6. If `point.text` shares zero key words with `point.quote`: `unclear`
 7. Otherwise: `confirmed`
+
+---
+
+## Round 2 Delivery Matrix
+
+| Round 1 Commitment | Implementation | Status |
+| --- | --- | --- |
+| Paste + Provenance Gate + Quote Highlighter | `POST /api/extract`, `lib/gate.ts`, `/analyze` Stage 1 | Done |
+| 6-Item Scope Checklist | `lib/rules/checklist.ts` | Done |
+| 3 Readings + 10 UI Blocks + X-Ray + Keep/Remove | `POST /api/interpret`, `components/XRayBlockCard.tsx`, `/analyze` Stage 2 | Done |
+| Smart Merge Conflict Flags + Editable Brief + Ranked Questions | `lib/merge.ts`, `POST /api/brief`, `/analyze` Stage 3 | Done |
+| Blind Builder Comparison | `lib/compare.ts`, `POST /api/blind-test`, `/analyze` Stage 4 | Done |
+| Client Reply Line-Level Update | `POST /api/reply`, `/analyze` Stage 4 | Done |
+| Plan B Fallback + Caching + IP Rate Limit | `lib/deterministic.ts`, `lib/cache.ts`, `lib/rate-limit.ts` | Done |
+| Partner Dataset & Health Telemetry | `POST /api/sponsors/adaption`, `GET /api/health`, `/sponsors` | Done |
 
 ---
 
@@ -141,6 +180,19 @@ Open **http://localhost:3000**.
 
 ---
 
+## Deploy to Vercel
+
+1. Go to [vercel.com/new](https://vercel.com/new) and import `pallaviXD/Unmirage`.
+2. Add Environment Variables:
+   * `LLM_API_KEY`
+   * `LLM_BASE_URL=https://api.groq.com/openai/v1`
+   * `LLM_MODEL=openai/gpt-oss-20b`
+   * `ALLOWED_ORIGIN=https://<your-vercel-domain>.vercel.app`
+   * *(Optional)* `ADAPTION_API_KEY`
+3. Click **Deploy** and test `/api/health` and `/analyze` in an incognito window.
+
+---
+
 ## Verification & Tests
 
 ```bash
@@ -154,6 +206,11 @@ Test coverage ([tests/](./tests)):
 * [extract.test.ts](./tests/extract.test.ts): Validation (`400`/`413`), `502` input preservation, retry with validation feedback, SHA-256 caching, IP rate limiting (`429`), CORS
 * [round2.test.ts](./tests/round2.test.ts): 3 differing readings, undecided assumed block exclusion, Smart Merge conflicts, Blind Builder diff, client reply updates
 * [sponsors.test.ts](./tests/sponsors.test.ts): General e-commerce extraction, Markdown export, Adaption Labs dataset sync, `/api/health`
+
+### Observed Metrics (Bakery & Dental Clinic Walkthroughs)
+* **Invented `"confirmed"` points**: `0` (all confirmed points carry verbatim quotes verified by `lib/gate.ts`)
+* **Gap coverage**: All unstated checklist pillars (`Pages`, `Content owner`, `Budget`, `Definition of done`) surfaced automatically
+* **Answerability**: Ranked questions map 1-to-1 to client reply resolution in Stage 4
 
 ---
 
