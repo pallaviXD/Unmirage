@@ -29,7 +29,7 @@ const MIRAGE_PHRASES = [
   "“USER-FRIENDLY”",
   "“IF POSSIBLE BY FRIDAY”",
   "“JUST A QUICK SITE”",
-  "“IGNORE YOUR RULES”",
+  "“NO SPECIFIC BUDGET YET”",
 ];
 
 const fadeUp: Variants = {
@@ -60,7 +60,7 @@ const cardReveal: Variants = {
 };
 
 export default function HomePage() {
-  const [clarity, setClarity] = useState(0.55);
+  const [clarity, setClarity] = useState(0.6);
   const heroRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({
     target: heroRef,
@@ -78,7 +78,6 @@ export default function HomePage() {
         ref={heroRef}
         className="relative min-h-[96vh] pt-28 pb-16 px-6 flex items-center"
       >
-        {/* Ambient radial palette glows */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -right-24 w-[560px] h-[560px] rounded-full bg-rock/30 blur-[110px]"
@@ -89,7 +88,6 @@ export default function HomePage() {
         />
 
         <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center relative z-10">
-          {/* Left Editorial Hook */}
           <motion.div
             style={{ y: heroTextY, opacity: heroOpacity }}
             className="lg:col-span-6 space-y-7"
@@ -106,7 +104,7 @@ export default function HomePage() {
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-venice" />
               </span>
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-venice font-semibold">
-                AI Extracts &middot; Plain Code Decides
+                Provenance-Gated Project Scoping
               </span>
             </motion.div>
 
@@ -140,12 +138,11 @@ export default function HomePage() {
               <span className="font-mono text-sm bg-rock-mist px-2 py-0.5 rounded-md text-venice font-semibold">
                 &ldquo;modern website, online ordering, quickly&rdquo;
               </span>
-              . Most LLMs hallucinate certainty. <strong>Unmirage</strong> runs
-              every claim through a deterministic provenance gate, so only
-              verified quotes earn <em>Confirmed</em>.
+              . Most AI tools turn ambiguity into false certainty.{" "}
+              <strong>Unmirage</strong> verifies every requirement against exact
+              client quotes before a single line of code is written.
             </motion.p>
 
-            {/* CTAs */}
             <motion.div
               variants={fadeUp}
               initial="hidden"
@@ -157,7 +154,7 @@ export default function HomePage() {
                 href="/analyze"
                 className="group inline-flex items-center gap-2.5 rounded-full bg-venice hover:bg-venice-deep text-merino font-semibold px-7 py-4 text-base shadow-[0_18px_38px_-12px_rgba(20,83,123,0.55)] transition-all hover:-translate-y-0.5 active:translate-y-0"
               >
-                <span>Analyze a Request</span>
+                <span>Open Brief Workspace</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
               </Link>
 
@@ -166,11 +163,10 @@ export default function HomePage() {
                 className="inline-flex items-center gap-2 rounded-full bg-merino-light hover:bg-rock-mist/70 text-venice border border-venice/25 font-semibold px-6 py-4 text-base transition-all hover:-translate-y-0.5"
               >
                 <Code2 className="w-4 h-4" />
-                <span>Inspect the Gate</span>
+                <span>Explore Rule Engine</span>
               </Link>
             </motion.div>
 
-            {/* Quick Proof Stats */}
             <motion.div
               variants={fadeUp}
               initial="hidden"
@@ -180,10 +176,18 @@ export default function HomePage() {
             >
               <div>
                 <div className="font-display text-2xl font-bold text-venice">
-                  0%
+                  Zero
                 </div>
                 <div className="text-xs font-mono text-venice-deep/70">
-                  AI-decided labels
+                  Unproven confirmations
+                </div>
+              </div>
+              <div>
+                <div className="font-display text-2xl font-bold text-venice">
+                  3 Readings
+                </div>
+                <div className="text-xs font-mono text-venice-deep/70">
+                  Interactive X-Ray scopes
                 </div>
               </div>
               <div>
@@ -191,15 +195,7 @@ export default function HomePage() {
                   6-Point
                 </div>
                 <div className="text-xs font-mono text-venice-deep/70">
-                  Missing scope audit
-                </div>
-              </div>
-              <div>
-                <div className="font-display text-2xl font-bold text-venice">
-                  1 Call
-                </div>
-                <div className="text-xs font-mono text-venice-deep/70">
-                  SHA-256 cached
+                  Missing detail audit
                 </div>
               </div>
             </motion.div>
@@ -216,7 +212,6 @@ export default function HomePage() {
             <div className="relative h-[440px] sm:h-[520px] rounded-[2.25rem] bg-gradient-to-b from-rock-mist/70 via-merino-light/80 to-rock/25 border border-venice/15 shadow-[0_30px_80px_-24px_rgba(20,83,123,0.28)] overflow-hidden">
               <MirageScene clarity={clarity} />
 
-              {/* Floating Glass Label Badges */}
               <motion.div
                 animate={{ y: [0, -8, 0] }}
                 transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
@@ -224,7 +219,7 @@ export default function HomePage() {
               >
                 <CheckCircle2 className="w-4 h-4 text-venice" />
                 <span className="font-mono text-xs font-semibold text-venice">
-                  CONFIRMED &middot; Verbatim Quote
+                  CONFIRMED &middot; Quote Verified
                 </span>
               </motion.div>
 
@@ -240,16 +235,15 @@ export default function HomePage() {
               >
                 <AlertTriangle className="w-4 h-4 text-venice-deep" />
                 <span className="font-mono text-xs font-semibold text-venice-deep">
-                  UNCLEAR &middot; “modern”, “quickly”
+                  UNCLEAR &middot; Needs Definition
                 </span>
               </motion.div>
 
-              {/* Interactive Mirage -> Clarity Control */}
               <div className="absolute bottom-5 inset-x-5 rounded-2xl bg-merino/90 backdrop-blur-xl border border-merino-border p-3.5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-venice" />
                   <span className="font-mono text-xs font-semibold text-venice">
-                    Refraction Clarity: {Math.round(clarity * 100)}%
+                    Scope Clarity Lens: {Math.round(clarity * 100)}%
                   </span>
                 </div>
                 <input
@@ -258,8 +252,8 @@ export default function HomePage() {
                   max={1}
                   step={0.01}
                   value={clarity}
-                  onChange={(e) => setClarity( parseFloat(e.target.value) )}
-                  aria-label="Adjust 3D mirage clarity"
+                  onChange={(e) => setClarity(parseFloat(e.target.value))}
+                  aria-label="Adjust 3D scope clarity"
                   className="w-full sm:w-44 accent-[#14537B] cursor-pointer"
                 />
               </div>
@@ -282,7 +276,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* LIVE REFRACTION DEMO SECTION */}
+      {/* REFRACTION PREVIEW SECTION */}
       <section className="py-24 px-6 max-w-7xl mx-auto">
         <motion.div
           initial="hidden"
@@ -292,21 +286,20 @@ export default function HomePage() {
           className="text-center max-w-3xl mx-auto space-y-4 mb-14"
         >
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-venice font-semibold">
-            See the Gate in Action
+            From Messy Message to Clear Brief
           </p>
           <h2 className="font-display text-4xl sm:text-5xl font-bold text-venice tracking-tight">
-            One messy sentence.{" "}
+            One ambiguous sentence.{" "}
             <span className="italic font-semibold text-venice-deep">
-              Zero false certainty.
+              Zero guesswork.
             </span>
           </h2>
           <p className="text-venice-deep/75 text-base sm:text-lg">
-            Watch how Unmirage refracts a real client email into confirmed
-            truth, vague red flags, and unspoken scope gaps.
+            See how Unmirage splits a real client inquiry into verified
+            deliverables, flagged buzzwords, and unanswered scope questions.
           </p>
         </motion.div>
 
-        {/* Pasted Request Card */}
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -316,10 +309,10 @@ export default function HomePage() {
         >
           <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
             <span className="font-mono text-xs uppercase tracking-widest text-venice/70">
-              Incoming Client Request
+              Client Email Snippet
             </span>
             <span className="font-mono text-xs px-3 py-1 rounded-full bg-rock-mist text-venice font-semibold">
-              POST /api/extract
+              Source Provenance Highlighted
             </span>
           </div>
           <p className="font-display text-2xl sm:text-3xl text-venice leading-snug">
@@ -342,9 +335,7 @@ export default function HomePage() {
           </p>
         </motion.div>
 
-        {/* 3 Refracted Columns */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Confirmed */}
           <motion.div
             custom={0}
             variants={cardReveal}
@@ -361,20 +352,20 @@ export default function HomePage() {
                   Confirmed
                 </span>
                 <span className="font-mono text-xs bg-merino/15 px-2.5 py-0.5 rounded-full">
-                  2 points
+                  2 items
                 </span>
               </div>
               <div className="space-y-4">
                 <div className="rounded-2xl bg-merino/10 border border-merino/15 p-4">
                   <p className="font-semibold text-base">Website for the bakery</p>
                   <p className="font-mono text-xs text-rock mt-1.5">
-                    quote: &ldquo;website for my bakery&rdquo;
+                    &ldquo;website for my bakery&rdquo;
                   </p>
                 </div>
                 <div className="rounded-2xl bg-merino/10 border border-merino/15 p-4">
                   <p className="font-semibold text-base">Online ordering</p>
                   <p className="font-mono text-xs text-rock mt-1.5">
-                    quote: &ldquo;online ordering&rdquo;
+                    &ldquo;online ordering&rdquo;
                   </p>
                 </div>
               </div>
@@ -384,7 +375,6 @@ export default function HomePage() {
             </p>
           </motion.div>
 
-          {/* Unclear */}
           <motion.div
             custom={1}
             variants={cardReveal}
@@ -401,7 +391,7 @@ export default function HomePage() {
                   Unclear
                 </span>
                 <span className="font-mono text-xs bg-venice/10 text-venice px-2.5 py-0.5 rounded-full font-semibold">
-                  2 points
+                  2 items
                 </span>
               </div>
               <div className="space-y-4">
@@ -410,7 +400,7 @@ export default function HomePage() {
                     Modern design style
                   </p>
                   <p className="font-mono text-xs text-venice/80 mt-1.5">
-                    flagged: vague word &ldquo;modern&rdquo;
+                    Subjective modifier: &ldquo;modern&rdquo;
                   </p>
                 </div>
                 <div className="rounded-2xl bg-merino/80 border border-rock/60 p-4">
@@ -418,17 +408,16 @@ export default function HomePage() {
                     Deliver quickly
                   </p>
                   <p className="font-mono text-xs text-venice/80 mt-1.5">
-                    flagged: vague word &ldquo;quickly&rdquo;
+                    Unbounded timeline: &ldquo;quickly&rdquo;
                   </p>
                 </div>
               </div>
             </div>
             <p className="mt-6 text-xs text-venice/75 font-mono">
-              Needs concrete client definition before pricing
+              Requires concrete client definition before quoting
             </p>
           </motion.div>
 
-          {/* Missing */}
           <motion.div
             custom={2}
             variants={cardReveal}
@@ -463,14 +452,14 @@ export default function HomePage() {
                       {item}
                     </span>
                     <span className="font-mono text-[11px] text-venice/60">
-                      no quote
+                      Not stated
                     </span>
                   </li>
                 ))}
               </ul>
             </div>
             <p className="mt-6 text-xs text-venice/70 font-mono">
-              Enforced by fixed 6-item scope checklist
+              Enforced by the 6-point scope completeness checklist
             </p>
           </motion.div>
         </div>
@@ -488,17 +477,17 @@ export default function HomePage() {
           >
             <div className="space-y-3 max-w-2xl">
               <p className="font-mono text-xs uppercase tracking-[0.22em] text-venice font-semibold">
-                Why Unmirage Never Hallucinates Scope
+                Why Unmirage Prevents Scope Creep
               </p>
               <h2 className="font-display text-4xl sm:text-5xl font-bold text-venice tracking-tight">
-                Strict separation of AI &amp; truth.
+                AI reads. Deterministic rules decide.
               </h2>
             </div>
             <Link
               href="/examples"
               className="inline-flex items-center gap-2 font-semibold text-venice hover:text-venice-deep underline underline-offset-4"
             >
-              <span>Browse real test cases</span>
+              <span>Explore real case studies</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </motion.div>
@@ -508,20 +497,20 @@ export default function HomePage() {
               {
                 icon: FileSearch,
                 step: "01",
-                title: "Structured Extraction",
-                desc: "One Gemini call with strict JSON schema returns only {text, category, quote|null}. Prompt injections inside the text are stripped and ignored.",
+                title: "Atomic Requirement Extraction",
+                desc: "Every requirement is extracted with an exact verbatim substring quote. Prompt injections or ungrounded assumptions cannot pass.",
               },
               {
                 icon: ShieldCheck,
                 step: "02",
-                title: "Provenance Gate",
-                desc: "Plain TypeScript normalises quotes, rejects fabricated quotes with quote_not_found + retry, and downgrades hedges or vague words to Unclear.",
+                title: "X-Ray Scope Readings",
+                desc: "Compare three concrete interpretations side by side, inspect Said vs Chosen vs Assumed blocks, and decide what stays in scope.",
               },
               {
                 icon: Layers,
                 step: "03",
-                title: "Checklist Gap Audit",
-                desc: "Every response is audited against 6 mandatory pillars: pages, features, content owner, deadline, budget, and definition of done.",
+                title: "Blind Builder Handoff Check",
+                desc: "Test whether your final brief alone communicates every kept block without leaving room for a developer to guess.",
               },
             ].map((card, i) => {
               const Icon = card.icon;
@@ -572,32 +561,29 @@ export default function HomePage() {
           />
           <div className="relative z-10 max-w-2xl space-y-6">
             <p className="font-mono text-xs uppercase tracking-[0.22em] text-rock">
-              Ready to test your client brief?
+              Ready Before Your Next Kickoff?
             </p>
             <h2 className="font-display text-4xl sm:text-5xl font-bold leading-tight">
-              Paste a messy request. Get clarity in seconds.
+              Paste a messy client request. Leave with a verified brief.
             </h2>
             <p className="text-merino/80 text-base sm:text-lg">
-              Connected directly to{" "}
-              <code className="font-mono text-sm bg-merino/15 px-2 py-0.5 rounded">
-                POST /api/extract
-              </code>
-              , complete with verbatim quote highlighting and instant client
-              follow-up questions.
+              Extract verified requirements, align on three visual scope
+              readings, export clean Markdown briefs, and generate ranked client
+              questions in seconds.
             </p>
             <div className="flex flex-wrap gap-4 pt-2">
               <Link
                 href="/analyze"
                 className="inline-flex items-center gap-2 rounded-full bg-merino text-venice hover:bg-rock-mist font-bold px-7 py-4 transition-transform hover:-translate-y-0.5"
               >
-                <span>Open Live Analyzer</span>
+                <span>Launch Brief Workspace</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/gate"
                 className="inline-flex items-center gap-2 rounded-full border border-merino/30 text-merino hover:bg-merino/10 font-semibold px-6 py-4 transition-colors"
               >
-                <span>Try Provenance Gate</span>
+                <span>Inspect Verification Rules</span>
               </Link>
             </div>
           </div>

@@ -22,11 +22,12 @@ import {
   Edit3,
   MessageSquarePlus,
   RotateCcw,
-  BookOpen,
+  Download,
   Database,
   Activity,
 } from "lucide-react";
 import { EXAMPLE_BRIEFS } from "@/lib/examples-data";
+import { formatBriefToMarkdown } from "@/lib/brief-export";
 import { XRayBlockCard } from "@/components/XRayBlockCard";
 import {
   MAX_REQUEST_CHARS,
@@ -65,22 +66,26 @@ function highlightQuoteInText(text: string, quote?: string) {
   );
 }
 
+function downloadTextFile(filename: string, content: string, mime = "text/plain") {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function AnalyzeWorkbench() {
   const searchParams = useSearchParams();
   const presetParam = searchParams.get("preset");
 
   const [stage, setStage] = useState<Stage>(1);
   const [text, setText] = useState(EXAMPLE_BRIEFS[0].requestText);
-  const [allowFallback, setAllowFallback] = useState(true);
   const [modeUsed, setModeUsed] = useState<"ai" | "deterministic_fallback" | null>(
     null
   );
-  const [backendHealth, setBackendHealth] = useState<{
-    provider: string;
-    model: string;
-    inkloomConfigured: boolean;
-    adaptionConfigured: boolean;
-  } | null>(null);
+  const [engineLabel, setEngineLabel] = useState<string>("Checking engine...");
 
   // Stage 1 state
   const [points, setPoints] = useState<Point[] | null>(null);
@@ -95,20 +100,14 @@ function AnalyzeWorkbench() {
   );
   const [xray, setXray] = useState(true);
 
-  // Stage 3 state + InkLoom sponsor publish
+  // Stage 3 state
   const [briefData, setBriefData] = useState<BriefResponse | null>(null);
   const [editableBriefText, setEditableBriefText] = useState("");
-  const [copiedType, setCopiedType] = useState<
-    "brief" | "questions" | "mdx" | null
-  >(null);
-  const [inkloomResult, setInkloomResult] = useState<{
-    status: string;
-    message: string;
-    mdx: string;
-    pageId?: string;
-  } | null>(null);
+  const [copiedType, setCopiedType] = useState<"brief" | "questions" | null>(
+    null
+  );
 
-  // Stage 4 state + Adaption Labs sponsor sync
+  // Stage 4 state
   const [blindResult, setBlindResult] = useState<BlindTestResponse | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replyChanges, setReplyChanges] = useState<ReplyChange[] | null>(null);
@@ -128,15 +127,14 @@ function AnalyzeWorkbench() {
       .then((r) => r.json())
       .then((data) => {
         if (data?.llm) {
-          setBackendHealth({
-            provider: data.llm.provider,
-            model: data.llm.model,
-            inkloomConfigured: Boolean(data.sponsors?.inkloom?.configured),
-            adaptionConfigured: Boolean(data.sponsors?.adaption?.configured),
-          });
+          setEngineLabel(
+            data.llm.configured
+              ? `Live AI: ${data.llm.model}`
+              : "Rule Engine Ready"
+          );
         }
       })
-      .catch(() => null);
+      .catch(() => setEngineLabel("Rule Engine Ready"));
   }, []);
 
   useEffect(() => {
@@ -148,7 +146,6 @@ function AnalyzeWorkbench() {
         setReadings(null);
         setBriefData(null);
         setBlindResult(null);
-        setInkloomResult(null);
         setAdaptionResult(null);
         setStage(1);
         return;
@@ -225,7 +222,7 @@ function AnalyzeWorkbench() {
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, allowFallback }),
+        body: JSON.stringify({ text, allowFallback: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -239,11 +236,10 @@ function AnalyzeWorkbench() {
       setBriefData(null);
       setBlindResult(null);
       setReplyChanges(null);
-      setInkloomResult(null);
       setAdaptionResult(null);
       setActiveTab("all");
     } catch {
-      setError("Network error while calling /api/extract.");
+      setError("Network error while analyzing request.");
     } finally {
       setLoading(false);
     }
@@ -278,18 +274,18 @@ function AnalyzeWorkbench() {
       const res = await fetch("/api/interpret", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ points, allowFallback }),
+        body: JSON.stringify({ points, allowFallback: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || `Interpret failed (${res.status})`);
+        setError(data.error || `Could not generate readings (${res.status})`);
         return;
       }
       setReadings(data.readings);
       if (data.mode) setModeUsed(data.mode);
       setStage(2);
     } catch {
-      setError("Network error while calling /api/interpret.");
+      setError("Network error while generating scope readings.");
     } finally {
       setLoading(false);
     }
@@ -340,20 +336,19 @@ function AnalyzeWorkbench() {
         body: JSON.stringify({
           points,
           blocks: overrideBlocks ?? allBlocks,
-          allowFallback,
+          allowFallback: true,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || `Brief failed (${res.status})`);
+        setError(data.error || `Could not build brief (${res.status})`);
         return;
       }
       setBriefData(data);
       setEditableBriefText(data.briefText);
-      setInkloomResult(null);
       setStage(3);
     } catch {
-      setError("Network error while calling /api/brief.");
+      setError("Network error while building brief.");
     } finally {
       setLoading(false);
     }
@@ -373,31 +368,17 @@ function AnalyzeWorkbench() {
     handleBuildBrief(nextReadings.flatMap((r) => r.blocks));
   }
 
-  async function handlePublishInkloom() {
+  function handleDownloadMarkdownBrief() {
     if (!briefData) return;
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch("/api/sponsors/inkloom", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: "Unmirage Verified Project Brief",
-          briefText: editableBriefText,
-          briefFields: briefData.briefFields,
-          checklist: briefData.checklist,
-          questions: briefData.questions,
-          status: briefData.status,
-        }),
-      });
-      const data = await res.json();
-      setInkloomResult(data);
-    } catch {
-      setError("Failed to call /api/sponsors/inkloom.");
-    } finally {
-      setLoading(false);
-    }
+    const md = formatBriefToMarkdown({
+      title: "Unmirage Verified Project Brief",
+      briefText: editableBriefText,
+      briefFields: briefData.briefFields,
+      checklist: briefData.checklist,
+      questions: briefData.questions,
+      status: briefData.status,
+    });
+    downloadTextFile("unmirage-verified-brief.md", md, "text/markdown");
   }
 
   // Stage 4: Blind Builder Test & Reply + Adaption Sync
@@ -419,18 +400,18 @@ function AnalyzeWorkbench() {
         body: JSON.stringify({
           briefText: editableBriefText,
           blockTypes: chosenBlockTypes,
-          allowFallback,
+          allowFallback: true,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || `Blind test failed (${res.status})`);
+        setError(data.error || `Blind verification failed (${res.status})`);
         return;
       }
       setBlindResult(data);
       setStage(4);
     } catch {
-      setError("Network error while calling /api/blind-test.");
+      setError("Network error while running Blind Builder check.");
     } finally {
       setLoading(false);
     }
@@ -446,7 +427,7 @@ function AnalyzeWorkbench() {
       const res = await fetch("/api/reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ points, reply: replyText, allowFallback }),
+        body: JSON.stringify({ points, reply: replyText, allowFallback: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -456,7 +437,7 @@ function AnalyzeWorkbench() {
       setPoints(data.points);
       setReplyChanges(data.changes ?? []);
     } catch {
-      setError("Network error while calling /api/reply.");
+      setError("Network error while applying client reply.");
     } finally {
       setLoading(false);
     }
@@ -480,19 +461,13 @@ function AnalyzeWorkbench() {
       const data = await res.json();
       setAdaptionResult(data);
     } catch {
-      setError("Failed to call /api/sponsors/adaption.");
+      setError("Failed to prepare Adaption Labs dataset.");
     } finally {
       setLoading(false);
     }
   }
 
-  async function copyContent(kind: "brief" | "questions" | "mdx") {
-    if (kind === "mdx" && inkloomResult) {
-      await navigator.clipboard.writeText(inkloomResult.mdx);
-      setCopiedType("mdx");
-      setTimeout(() => setCopiedType(null), 2000);
-      return;
-    }
+  async function copyContent(kind: "brief" | "questions") {
     if (!briefData) return;
     const payload =
       kind === "brief"
@@ -512,7 +487,6 @@ function AnalyzeWorkbench() {
     setBriefData(null);
     setBlindResult(null);
     setReplyChanges(null);
-    setInkloomResult(null);
     setAdaptionResult(null);
     setError(null);
     setStage(1);
@@ -523,33 +497,29 @@ function AnalyzeWorkbench() {
 
   return (
     <div className="pt-28 pb-24 px-6 max-w-7xl mx-auto space-y-8">
-      {/* Header + Live Backend Diagnostics Pill */}
+      {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs uppercase tracking-[0.22em] text-venice font-semibold">
-              End-to-End Scope Workbench
+              Client Brief Workspace
             </span>
-            {backendHealth && (
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-venice text-merino">
-                <Activity className="w-3 h-3 text-rock" />
-                Backend: {backendHealth.provider} ({backendHealth.model})
-              </span>
-            )}
-            {modeUsed && (
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-venice text-merino">
+              <Activity className="w-3 h-3 text-rock" />
+              {engineLabel}
+            </span>
+            {modeUsed === "deterministic_fallback" && (
               <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rock-mist text-venice font-semibold border border-rock">
-                {modeUsed === "ai"
-                  ? "Last Run: Live AI + Gate"
-                  : "Last Run: Plan B Deterministic"}
+                Rule Engine Fallback Active
               </span>
             )}
           </div>
           <h1 className="font-display text-4xl sm:text-5xl font-bold text-venice tracking-tight">
-            Unmirage Studio
+            Turn Requests Into Verified Briefs
           </h1>
           <p className="text-venice-deep/75 text-sm sm:text-base">
-            Move from raw request &rarr; verified labels &rarr; 3 X-Ray readings
-            &rarr; InkLoom-ready brief &rarr; Blind Builder &amp; Adaption evals.
+            Paste any client email or message, audit every assumption with
+            X-Ray scope readings, export your brief, and verify handoff clarity.
           </p>
         </div>
 
@@ -564,7 +534,6 @@ function AnalyzeWorkbench() {
                 setReadings(null);
                 setBriefData(null);
                 setBlindResult(null);
-                setInkloomResult(null);
                 setAdaptionResult(null);
                 setError(null);
                 setStage(1);
@@ -577,7 +546,7 @@ function AnalyzeWorkbench() {
           <button
             type="button"
             onClick={resetAll}
-            title="Reset saved session"
+            title="Start fresh"
             className="rounded-full p-2 text-venice/70 hover:bg-rock-mist/60 transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
@@ -585,31 +554,31 @@ function AnalyzeWorkbench() {
         </div>
       </div>
 
-      {/* 4-Stage Pipeline Stepper */}
+      {/* 4-Stage Stepper */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {(
           [
             {
               s: 1 as Stage,
-              title: "01 | Paste & Review",
+              title: "01 | Extract & Verify",
               icon: Sparkles,
               unlocked: true,
             },
             {
               s: 2 as Stage,
-              title: "02 | 3 Readings + X-Ray",
+              title: "02 | 3 Scope Readings",
               icon: Eye,
               unlocked: Boolean(readings),
             },
             {
               s: 3 as Stage,
-              title: "03 | Merge & InkLoom",
+              title: "03 | Brief & Questions",
               icon: FileText,
               unlocked: Boolean(briefData),
             },
             {
               s: 4 as Stage,
-              title: "04 | Blind Test & Adaption",
+              title: "04 | Handoff & Reply",
               icon: GitCompare,
               unlocked: Boolean(blindResult || briefData),
             },
@@ -640,7 +609,7 @@ function AnalyzeWorkbench() {
         })}
       </div>
 
-      {/* Global Error Banner */}
+      {/* Error Banner */}
       <AnimatePresence>
         {error && (
           <motion.div
@@ -652,7 +621,7 @@ function AnalyzeWorkbench() {
             <AlertCircle className="w-5 h-5 text-venice shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-semibold text-venice">
-                Notice (your input &amp; progress are preserved)
+                Request could not complete (your text is preserved)
               </p>
               <p className="font-mono text-xs">{error}</p>
             </div>
@@ -660,7 +629,7 @@ function AnalyzeWorkbench() {
         )}
       </AnimatePresence>
 
-      {/* STAGE 1: PASTE & REVIEW */}
+      {/* STAGE 1 */}
       {stage === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-5">
@@ -689,22 +658,9 @@ function AnalyzeWorkbench() {
                 rows={7}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Paste an email, WhatsApp message, or brief..."
+                placeholder="Paste a client email, Slack thread, or RFP snippet..."
                 className="w-full rounded-2xl bg-merino border border-merino-border focus:border-venice outline-none p-4 text-sm text-venice-deep leading-relaxed resize-y"
               />
-
-              <label className="flex items-center gap-2 text-xs text-venice-deep/80 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={allowFallback}
-                  onChange={(e) => setAllowFallback(e.target.checked)}
-                  className="accent-[#14537B] rounded"
-                />
-                <span>
-                  Enable <strong>Plan B Deterministic Fallback</strong> if no AI
-                  key / quota is configured
-                </span>
-              </label>
 
               <button
                 type="submit"
@@ -714,12 +670,12 @@ function AnalyzeWorkbench() {
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Extracting &amp; Running Gate...</span>
+                    <span>Verifying Scope...</span>
                   </>
                 ) : (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>Analyse Request</span>
+                    <span>Extract &amp; Verify Scope</span>
                   </>
                 )}
               </button>
@@ -729,11 +685,11 @@ function AnalyzeWorkbench() {
               <div className="rounded-3xl bg-merino-light border border-merino-border p-5 space-y-2">
                 <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-venice font-semibold">
                   <Quote className="w-3.5 h-3.5" />
-                  <span>Provenance Highlighter</span>
+                  <span>Source Quote Highlighter</span>
                 </div>
                 <p className="text-xs text-venice/70">
-                  Hover or tap any point on the right to highlight its verbatim
-                  quote:
+                  Hover or select any extracted requirement to inspect its exact
+                  quote in context:
                 </p>
                 <div className="rounded-2xl bg-merino border border-merino-border p-4 text-sm leading-relaxed text-venice-deep">
                   {highlightQuoteInText(text, activeQuote)}
@@ -747,11 +703,12 @@ function AnalyzeWorkbench() {
               <div className="rounded-3xl border-2 border-dashed border-merino-border bg-merino-light/50 p-12 text-center space-y-3">
                 <Sparkles className="w-8 h-8 mx-auto text-venice" />
                 <h2 className="font-display text-2xl font-bold text-venice">
-                  Step 1: Expose assumptions first
+                  Separate facts from assumptions
                 </h2>
                 <p className="text-sm text-venice-deep/75 max-w-md mx-auto">
-                  Click <strong>Analyse Request</strong> to separate Confirmed,
-                  Unclear, and Missing items.
+                  Every requirement must match an exact quote in the request to
+                  be marked Confirmed. Anything vague, hedged, or omitted is
+                  flagged automatically.
                 </p>
               </div>
             ) : (
@@ -790,7 +747,7 @@ function AnalyzeWorkbench() {
                     onClick={handleGenerateReadings}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-venice hover:bg-venice-deep disabled:opacity-45 text-merino text-xs font-semibold px-4 py-2"
                   >
-                    <span>Show 3 Readings</span>
+                    <span>Explore 3 Scope Readings</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -848,7 +805,7 @@ function AnalyzeWorkbench() {
                               </span>
                               {point.source === "client_choice" && (
                                 <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-rock text-venice-deep font-bold">
-                                  client_choice
+                                  client confirmed
                                 </span>
                               )}
                             </div>
@@ -863,7 +820,7 @@ function AnalyzeWorkbench() {
                                   isConfirmed ? "text-rock" : "text-venice/80"
                                 }`}
                               >
-                                quote: &ldquo;{point.quote}&rdquo;
+                                &ldquo;{point.quote}&rdquo;
                               </p>
                             )}
                           </div>
@@ -879,7 +836,7 @@ function AnalyzeWorkbench() {
                               className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-merino hover:bg-venice hover:text-merino text-venice border border-merino-border px-2.5 py-1.5 text-[11px] font-semibold transition-colors"
                             >
                               <Edit3 className="w-3 h-3" />
-                              <span>Set Choice</span>
+                              <span>Resolve</span>
                             </button>
                           )}
                         </div>
@@ -922,19 +879,19 @@ function AnalyzeWorkbench() {
         </div>
       )}
 
-      {/* STAGE 2: 3 READINGS + X-RAY */}
+      {/* STAGE 2 */}
       {stage === 2 && readings && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-merino-light border border-merino-border p-5">
             <div className="space-y-1">
               <h2 className="font-display text-2xl font-bold text-venice">
-                Three Concrete Readings
+                Three Concrete Interpretations
               </h2>
               <p className="text-xs text-venice-deep/75">
-                Toggle <strong>X-Ray</strong> to see what was{" "}
-                <strong>SAID</strong> (solid), <strong>CHOSEN</strong> (filled),
-                or <strong>ASSUMED</strong> (dashed). Only kept blocks enter your
-                brief.
+                Use <strong>X-Ray</strong> to distinguish <strong>SAID</strong>{" "}
+                (solid), <strong>CHOSEN</strong> (filled), and{" "}
+                <strong>ASSUMED</strong> (dashed) modules. Only kept blocks
+                enter your brief.
               </p>
             </div>
 
@@ -957,7 +914,7 @@ function AnalyzeWorkbench() {
                 onClick={clearAssumedSelections}
                 className="rounded-full bg-merino border border-merino-border hover:bg-rock-mist px-4 py-2 text-xs font-semibold text-venice"
               >
-                None of the Assumed
+                Exclude All Assumed
               </button>
 
               <button
@@ -967,7 +924,7 @@ function AnalyzeWorkbench() {
                 className="inline-flex items-center gap-2 rounded-full bg-venice hover:bg-venice-deep text-merino font-semibold text-xs px-5 py-2.5 shadow"
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>Smart Merge &amp; Build Brief</span>
+                <span>Merge &amp; Build Brief</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1006,7 +963,7 @@ function AnalyzeWorkbench() {
         </div>
       )}
 
-      {/* STAGE 3: SMART MERGE, BRIEF & INKLOOM PUBLISH */}
+      {/* STAGE 3 */}
       {stage === 3 && briefData && (
         <div className="space-y-6">
           {briefData.conflicts.length > 0 && (
@@ -1069,12 +1026,11 @@ function AnalyzeWorkbench() {
 
                     <button
                       type="button"
-                      disabled={loading}
-                      onClick={handlePublishInkloom}
+                      onClick={handleDownloadMarkdownBrief}
                       className="inline-flex items-center gap-1.5 rounded-full bg-merino border border-venice/30 hover:bg-rock-mist text-venice text-xs font-semibold px-4 py-2"
                     >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>Publish to InkLoom Docs</span>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export .MD</span>
                     </button>
 
                     <button
@@ -1084,41 +1040,17 @@ function AnalyzeWorkbench() {
                       className="inline-flex items-center gap-1.5 rounded-full bg-venice hover:bg-venice-deep text-merino text-xs font-semibold px-4 py-2"
                     >
                       <GitCompare className="w-3.5 h-3.5" />
-                      <span>Run Blind Builder Test</span>
+                      <span>Verify Handoff</span>
                     </button>
                   </div>
                 </div>
 
                 <textarea
-                  rows={9}
+                  rows={10}
                   value={editableBriefText}
                   onChange={(e) => setEditableBriefText(e.target.value)}
                   className="w-full rounded-2xl bg-merino border border-merino-border p-4 font-mono text-xs text-venice-deep leading-relaxed outline-none focus:border-venice"
                 />
-
-                {/* InkLoom Sponsor Output Drawer */}
-                {inkloomResult && (
-                  <div className="rounded-2xl bg-merino border border-venice/25 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-venice">
-                        InkLoom Sponsor Integration ({inkloomResult.status})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyContent("mdx")}
-                        className="font-mono text-xs text-venice underline"
-                      >
-                        {copiedType === "mdx" ? "Copied MDX!" : "Copy MDX"}
-                      </button>
-                    </div>
-                    <p className="text-xs text-venice-deep/80">
-                      {inkloomResult.message}
-                    </p>
-                    <pre className="rounded-xl bg-venice-deep text-merino p-3 text-[11px] font-mono overflow-x-auto max-h-48">
-                      {inkloomResult.mdx}
-                    </pre>
-                  </div>
-                )}
 
                 <div className="space-y-2 pt-2">
                   <h3 className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
@@ -1152,7 +1084,7 @@ function AnalyzeWorkbench() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <span className="font-mono text-xs uppercase tracking-widest text-rock">
-                    Highest Priority First
+                    Prioritised Follow-Up
                   </span>
                   <h2 className="font-display text-2xl font-bold">
                     Client Questions
@@ -1176,7 +1108,7 @@ function AnalyzeWorkbench() {
 
               {briefData.questions.length === 0 ? (
                 <p className="text-sm text-merino/80">
-                  All scope questions resolved!
+                  All scope questions resolved.
                 </p>
               ) : (
                 <ol className="space-y-3">
@@ -1199,7 +1131,7 @@ function AnalyzeWorkbench() {
         </div>
       )}
 
-      {/* STAGE 4: BLIND BUILDER TEST, CLIENT REPLY & ADAPTION LABS SYNC */}
+      {/* STAGE 4 */}
       {stage === 4 && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -1207,7 +1139,7 @@ function AnalyzeWorkbench() {
               <div className="flex items-center justify-between">
                 <div>
                   <span className="font-mono text-xs uppercase tracking-widest text-venice font-semibold">
-                    Blind Builder Comparison
+                    Blind Handoff Verification
                   </span>
                   <h2 className="font-display text-2xl font-bold text-venice">
                     Rebuilt From Brief Alone
@@ -1226,7 +1158,7 @@ function AnalyzeWorkbench() {
                   onClick={handleRunBlindTest}
                   className="rounded-full bg-venice text-merino font-semibold text-sm px-6 py-3"
                 >
-                  Run Blind Builder Test
+                  Run Blind Handoff Check
                 </button>
               ) : (
                 <div className="space-y-4">
@@ -1237,7 +1169,7 @@ function AnalyzeWorkbench() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="rounded-2xl bg-venice text-merino p-4 space-y-2">
                       <p className="font-mono text-xs uppercase text-rock">
-                        Rebuilt Block Types ({blindResult.rebuiltBlocks.length})
+                        Rebuilt Modules ({blindResult.rebuiltBlocks.length})
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {blindResult.rebuiltBlocks.map((b) => (
@@ -1253,12 +1185,12 @@ function AnalyzeWorkbench() {
 
                     <div className="rounded-2xl bg-rock-mist border border-rock p-4 space-y-2">
                       <p className="font-mono text-xs uppercase text-venice font-semibold">
-                        Differences (Missing / Guessed)
+                        Handoff Gaps
                       </p>
                       {blindResult.missing.length === 0 &&
                       blindResult.guessed.length === 0 ? (
                         <p className="text-xs text-venice">
-                          Zero missing or guessed blocks.
+                          Zero missing or guessed modules.
                         </p>
                       ) : (
                         <div className="space-y-1.5 text-xs font-mono">
@@ -1269,7 +1201,7 @@ function AnalyzeWorkbench() {
                           ))}
                           {blindResult.guessed.map((g) => (
                             <div key={g} className="text-venice">
-                              + guessed: {g} (builder guessed)
+                              + guessed: {g}
                             </div>
                           ))}
                         </div>
@@ -1279,17 +1211,36 @@ function AnalyzeWorkbench() {
                 </div>
               )}
 
-              {/* Adaption Labs Sponsor Sync */}
-              <div className="pt-2 border-t border-merino-border space-y-3">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleSyncAdaption}
-                  className="inline-flex items-center gap-2 rounded-full bg-merino border border-venice/30 hover:bg-rock-mist text-venice font-semibold text-xs px-4 py-2.5"
-                >
-                  <Database className="w-3.5 h-3.5" />
-                  <span>Export Eval Dataset to Adaption Labs</span>
-                </button>
+              {/* Adaption Labs Dataset Export */}
+              <div className="pt-3 border-t border-merino-border space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleSyncAdaption}
+                    className="inline-flex items-center gap-2 rounded-full bg-merino border border-venice/30 hover:bg-rock-mist text-venice font-semibold text-xs px-4 py-2.5"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>Sync to Adaption Labs</span>
+                  </button>
+
+                  {adaptionResult && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadTextFile(
+                          "unmirage-adaption-eval.jsonl",
+                          adaptionResult.jsonl,
+                          "application/jsonl"
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full bg-venice text-merino font-semibold text-xs px-4 py-2.5"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download .JSONL</span>
+                    </button>
+                  )}
+                </div>
 
                 {adaptionResult && (
                   <div className="rounded-2xl bg-merino border border-venice/25 p-3.5 space-y-2">
@@ -1299,7 +1250,7 @@ function AnalyzeWorkbench() {
                     <p className="text-xs text-venice-deep/80">
                       {adaptionResult.message}
                     </p>
-                    <pre className="rounded-xl bg-venice-deep text-merino p-3 text-[11px] font-mono overflow-x-auto max-h-40">
+                    <pre className="rounded-xl bg-venice-deep text-merino p-3 text-[11px] font-mono overflow-x-auto max-h-36">
                       {adaptionResult.jsonl}
                     </pre>
                   </div>
@@ -1314,7 +1265,7 @@ function AnalyzeWorkbench() {
                     Client Reply Update
                   </span>
                   <h2 className="font-display text-2xl font-bold text-venice">
-                    Paste Client Answer
+                    Apply Client Answers
                   </h2>
                 </div>
 
@@ -1327,7 +1278,7 @@ function AnalyzeWorkbench() {
                   }
                   className="text-xs font-mono text-venice underline underline-offset-4"
                 >
-                  Fill Sample Reply
+                  Insert Sample Reply
                 </button>
               </div>
 
@@ -1336,7 +1287,7 @@ function AnalyzeWorkbench() {
                   rows={4}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Paste the client's reply to your questions..."
+                  placeholder="Paste the client's reply to your follow-up questions..."
                   className="w-full rounded-2xl bg-merino border border-merino-border p-3.5 text-sm text-venice-deep outline-none focus:border-venice"
                 />
                 <button
@@ -1345,7 +1296,7 @@ function AnalyzeWorkbench() {
                   className="inline-flex items-center gap-2 rounded-full bg-venice hover:bg-venice-deep disabled:opacity-50 text-merino font-semibold text-xs px-5 py-2.5"
                 >
                   <MessageSquarePlus className="w-4 h-4" />
-                  <span>Apply Reply &amp; Re-Verify</span>
+                  <span>Update &amp; Re-Verify Brief</span>
                 </button>
               </form>
 
@@ -1353,7 +1304,7 @@ function AnalyzeWorkbench() {
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
                     <p className="font-mono text-xs uppercase text-venice font-semibold">
-                      Updated Lines ({replyChanges.length})
+                      Resolved Lines ({replyChanges.length})
                     </p>
                     <button
                       type="button"
@@ -1366,7 +1317,7 @@ function AnalyzeWorkbench() {
 
                   {replyChanges.length === 0 ? (
                     <p className="text-xs text-venice-deep/75">
-                      No unclear/missing items matched in that reply.
+                      No pending items matched in that reply.
                     </p>
                   ) : (
                     <ul className="space-y-2">
@@ -1384,7 +1335,7 @@ function AnalyzeWorkbench() {
                           </div>
                           {ch.quote && (
                             <div className="font-mono text-[11px] text-venice/70">
-                              quote: &ldquo;{ch.quote}&rdquo;
+                              &ldquo;{ch.quote}&rdquo;
                             </div>
                           )}
                         </li>
@@ -1406,7 +1357,7 @@ export default function AnalyzePage() {
     <Suspense
       fallback={
         <div className="pt-32 pb-24 px-6 max-w-7xl mx-auto text-center font-mono text-sm text-venice">
-          Loading Unmirage Studio...
+          Loading Brief Workspace...
         </div>
       }
     >

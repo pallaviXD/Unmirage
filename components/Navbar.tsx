@@ -8,10 +8,10 @@ import { useState } from "react";
 
 const NAV_LINKS = [
   { href: "/", label: "Overview" },
-  { href: "/analyze", label: "Analyzer" },
-  { href: "/gate", label: "Gate" },
-  { href: "/examples", label: "Examples" },
-  { href: "/sponsors", label: "Sponsors" },
+  { href: "/analyze", label: "Workspace" },
+  { href: "/gate", label: "Rule Engine" },
+  { href: "/examples", label: "Case Studies" },
+  { href: "/sponsors", label: "Integrations" },
 ];
 
 export function Navbar() {
@@ -20,7 +20,7 @@ export function Navbar() {
 
   return (
     <header className="fixed top-0 inset-x-0 z-50 px-4 sm:px-6 pt-4 pointer-events-none">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 pointer-events-auto rounded-full bg-merino/80 backdrop-blur-xl border border-merino-border/90 px-4 sm:px-6 py-2.5 shadow-[0_12px_40px_-15px_rgba(20,83,123,0.2)]">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 pointer-events-auto rounded-full bg-merino/85 backdrop-blur-xl border border-merino-border/90 px-4 sm:px-6 py-2.5 shadow-[0_12px_40px_-15px_rgba(20,83,123,0.2)]">
         {/* Brand */}
         <Link
           href="/"
@@ -82,7 +82,7 @@ export function Navbar() {
             href="/analyze"
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-venice hover:bg-venice-deep text-merino text-sm font-semibold px-4 py-2 transition-all hover:scale-[1.03] active:scale-[0.98] shadow-sm"
           >
-            <span>Test a Brief</span>
+            <span>Open Workspace</span>
             <ArrowUpRight className="w-4 h-4" />
           </Link>
 
