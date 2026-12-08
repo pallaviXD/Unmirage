@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
+import { getInkloomPartnerStatus } from "@/lib/brief-export";
 import { getCacheStats } from "@/lib/cache";
 import { buildCorsHeaders } from "@/lib/extract";
 import { getProviderInfo } from "@/lib/llm";
 import { getAdaptionStatus } from "@/lib/sponsors/adaption";
-import { getInkloomStatus } from "@/lib/sponsors/inkloom";
 
 export async function GET(request: Request): Promise<Response> {
   const corsHeaders = buildCorsHeaders(request.headers.get("origin"));
@@ -12,13 +12,13 @@ export async function GET(request: Request): Promise<Response> {
   return NextResponse.json(
     {
       ok: true,
-      service: "unmirage-backend",
+      service: "unmirage",
       llm,
       fallbackAvailable: true,
       cache: getCacheStats(),
       sponsors: {
-        inkloom: getInkloomStatus(),
         adaption: getAdaptionStatus(),
+        inkloom: getInkloomPartnerStatus(),
         lufolio: {
           eventUrl:
             "https://lufolio.in/e/codeastra-india-2026-national-hackathon",
