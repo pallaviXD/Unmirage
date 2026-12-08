@@ -91,16 +91,29 @@ describe("General deterministic engine, /api/health, Markdown export, and Adapti
     });
     expect(preview.status).toBe("preview_ready");
 
-    process.env.ADAPTION_API_KEY = "ptlive_test";
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: "ds_789" }), { status: 201 })
-    );
+    process.env.ADAPTION_API_KEY = "pt_live_test";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            upload_url:
+              "https://proteus-prod-datasets.s3.us-east-1.amazonaws.com/datasets/ds_789.jsonl?sig=1",
+          }),
+          { status: 201 }
+        )
+      )
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ dataset_id: "ds_789" }), { status: 201 })
+      );
     const synced = await syncDatasetToAdaption(
       { requestText: "Bakery site", points },
       { fetchFn: fetchMock }
     );
     expect(synced.status).toBe("synced");
     expect(synced.datasetId).toBe("ds_789");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("GET /api/health returns provider and sponsor telemetry", async () => {
