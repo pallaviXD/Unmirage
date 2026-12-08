@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { applyReplyDeterministic } from "@/lib/deterministic";
-import { buildCorsHeaders, handleOptions } from "@/lib/extract";
-import { applyGate } from "@/lib/gate";
-import { extractPointsWithGemini, GeminiExtractionError } from "@/lib/gemini";
+import {
+  buildCorsHeaders,
+  extractGatedPoints,
+  handleOptions,
+} from "@/lib/extract";
+import { GeminiExtractionError } from "@/lib/gemini";
 import { enforceRateLimit, hasConfiguredLlmProvider } from "@/lib/llm";
 import {
   MAX_REQUEST_CHARS,
@@ -13,6 +16,45 @@ import {
 
 export async function OPTIONS(request: Request): Promise<Response> {
   return handleOptions(request);
+}
+
+function findBestTargetIndex(updated: Point[], incoming: Point): number {
+  const iText = `${incoming.text} ${incoming.quote ?? ""}`.toLowerCase();
+
+  return updated.findIndex((existing) => {
+    if (existing.label === "confirmed") return false;
+    const eText = existing.text.toLowerCase();
+
+    if (eText.includes("deadline") || /quickly|asap|quick/i.test(eText)) {
+      return (
+        incoming.category === "date" ||
+        /\b(?:by|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|friday|monday|week|date|launch)\b/i.test(
+          iText
+        )
+      );
+    }
+    if (eText.includes("budget")) {
+      return /budget|[$€£₹]|usd|inr|eur/i.test(iText);
+    }
+    if (eText.includes("pages")) {
+      return /page|home|about|menu|contact|shop/i.test(iText);
+    }
+    if (eText.includes("content")) {
+      return (
+        incoming.category === "responsibility" ||
+        /content|photo|logo|copy|supply|send|provide/i.test(iText)
+      );
+    }
+    if (/modern|clean|simple|nice|good/i.test(eText)) {
+      return /style|reference|like|look|design|minimal|warm|clean|modern|http/i.test(
+        iText
+      );
+    }
+    if (eText.includes("definition of done")) {
+      return /done|finish|launch|accept|work|test/i.test(iText);
+    }
+    return existing.category === incoming.category;
+  });
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -66,23 +108,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const extracted = await extractPointsWithGemini(reply);
-    const gated = applyGate(
-      extracted.map((p) => ({
-        text: p.text,
-        category: p.category,
-        quote: p.quote ?? null,
-      })),
-      reply
-    );
-
+    const gated = await extractGatedPoints(reply);
     const updated: Point[] = points.map((p) => ({ ...p }));
     const changes: ReplyChange[] = [];
 
     for (const incoming of gated) {
-      const idx = updated.findIndex(
-        (p) => p.label !== "confirmed" && p.category === incoming.category
-      );
+      const idx = findBestTargetIndex(updated, incoming);
       if (idx >= 0) {
         const prev = updated[idx];
         updated[idx] = {
@@ -98,6 +129,20 @@ export async function POST(request: Request): Promise<Response> {
           newLabel: incoming.label,
           newValue: incoming.text,
           quote: incoming.quote,
+        });
+      } else if (incoming.label === "confirmed") {
+        const added: Point = {
+          ...incoming,
+          id: `reply-${updated.length + 1}`,
+        };
+        updated.push(added);
+        changes.push({
+          pointId: added.id,
+          field: added.text,
+          previousLabel: "missing",
+          newLabel: added.label,
+          newValue: added.text,
+          quote: added.quote,
         });
       }
     }

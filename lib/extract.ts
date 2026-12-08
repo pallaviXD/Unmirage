@@ -3,6 +3,8 @@ import { getCachedPoints, setCachedPoints } from "@/lib/cache";
 import { extractDeterministic } from "@/lib/deterministic";
 import { applyGate, QuoteNotFoundError } from "@/lib/gate";
 import {
+  buildExtractionUserPrompt,
+  EXTRACTION_SYSTEM_INSTRUCTION,
   extractPointsWithGemini,
   GeminiExtractionError,
   type ExtractOptions,
@@ -14,6 +16,7 @@ import {
   ExtractRequestSchema,
   GeminiResponseSchema,
   MAX_REQUEST_CHARS,
+  type Point,
 } from "@/lib/schema";
 
 export function buildCorsHeaders(
@@ -21,7 +24,7 @@ export function buildCorsHeaders(
 ): Record<string, string> {
   const allowed = process.env.ALLOWED_ORIGIN?.trim();
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     Vary: "Origin",
   };
@@ -52,6 +55,34 @@ export function buildCorsHeaders(
 export async function handleOptions(request: Request): Promise<Response> {
   const corsHeaders = buildCorsHeaders(request.headers.get("origin"));
   return new NextResponse(null, { status: 204, headers: corsHeaders });
+}
+
+export async function extractGatedPoints(
+  text: string,
+  extractOptions?: ExtractOptions
+): Promise<Point[]> {
+  const useOpenAiCompatible =
+    !extractOptions?.apiKey &&
+    !process.env.GEMINI_API_KEY?.trim() &&
+    Boolean(
+      process.env.LLM_API_KEY?.trim() || process.env.OLLAMA_BASE_URL?.trim()
+    );
+
+  if (!useOpenAiCompatible) {
+    return extractPointsWithGemini(text, extractOptions);
+  }
+
+  const res = await callStructuredLlm({
+    systemInstruction: EXTRACTION_SYSTEM_INSTRUCTION,
+    userPrompt: buildExtractionUserPrompt(text),
+    geminiSchema: {},
+    zodSchema: GeminiResponseSchema,
+    validateResult: (parsed) => {
+      applyGate(parsed.points, text);
+    },
+  });
+
+  return applyGate(res.points, text);
 }
 
 export async function handleExtract(
@@ -125,7 +156,6 @@ export async function handleExtract(
     );
   }
 
-  // Explicit Plan B fallback mode (used when no API key is configured or user chooses Plan B)
   if (allowFallback && !hasAnyKey) {
     const points = extractDeterministic(text);
     return NextResponse.json(
@@ -135,26 +165,7 @@ export async function handleExtract(
   }
 
   try {
-    const useOpenAiCompatible =
-      !extractOptions?.apiKey &&
-      !process.env.GEMINI_API_KEY?.trim() &&
-      Boolean(
-        process.env.LLM_API_KEY?.trim() || process.env.OLLAMA_BASE_URL?.trim()
-      );
-
-    const gatedPoints = useOpenAiCompatible
-      ? await callStructuredLlm({
-          systemInstruction:
-            'Extract atomic requirements from the request. Return ONLY JSON: { "points": [{ "text": string, "category": "deliverable"|"feature"|"constraint"|"date"|"responsibility", "quote": string | null }] }. Never include a label field. Use exact verbatim substring quotes from the request.',
-          userPrompt: text,
-          geminiSchema: {},
-          zodSchema: GeminiResponseSchema,
-          validateResult: (res) => {
-            applyGate(res.points, text);
-          },
-        }).then((res) => applyGate(res.points, text))
-      : await extractPointsWithGemini(text, extractOptions);
-
+    const gatedPoints = await extractGatedPoints(text, extractOptions);
     const points = applyChecklist(gatedPoints);
     setCachedPoints(text, points);
 
@@ -181,7 +192,7 @@ export async function handleExtract(
     const message =
       err instanceof GeminiExtractionError
         ? err.message
-        : "Failed to extract points from Gemini.";
+        : "Failed to extract points from AI provider.";
     return NextResponse.json(
       { error: message, input: text },
       { status: 502, headers: corsHeaders }

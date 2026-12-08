@@ -72,9 +72,15 @@ export async function POST(request: Request): Promise<Response> {
     const aiResult = await callStructuredLlm<{
       readings: [Reading, Reading, Reading];
     }>({
-      systemInstruction: `You are the Interpreter stage of Unmirage. Given confirmed points, return EXACTLY 3 distinct website readings made from these block types ONLY: ${BLOCK_TYPES.join(
+      systemInstruction: `You are the Interpreter stage of Unmirage. Given confirmed points, return ONLY valid JSON with EXACTLY 3 distinct readings under key "readings".
+Each reading object must have: { "id": string, "name": string, "subtitle": string, "blocks": [...] }.
+Each block must have: { "id": string, "type": one of [${BLOCK_TYPES.join(
         ", "
-      )}. Every confirmed point must appear in every reading with origin "said" and decision "keep". Speculative blocks must have origin "assumed" and decision "undecided". Ensure the 3 readings differ in block combinations.`,
+      )}], "title": string, "content": string, "origin": "said" | "chosen" | "assumed", "decision": "keep" | "remove" | "undecided", "linkedQuote"?: string }.
+Rules:
+- Every confirmed point must appear in every reading with origin "said" and decision "keep" (and linkedQuote if available).
+- Speculative additions must have origin "assumed" and decision "undecided".
+- Make the 3 readings genuinely different in architecture and block types (e.g. Lean Launch vs Full Commerce vs Brand Showcase).`,
       userPrompt: JSON.stringify({ confirmedPoints: confirmed }),
       geminiSchema: {
         type: "OBJECT",
