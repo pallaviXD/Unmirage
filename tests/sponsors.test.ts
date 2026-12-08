@@ -1,19 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getHealth } from "@/app/api/health/route";
+import {
+  formatBriefToMarkdown,
+  getInkloomPartnerStatus,
+} from "@/lib/brief-export";
 import { extractDeterministic } from "@/lib/deterministic";
 import {
   buildAdaptionEvalJsonl,
   syncDatasetToAdaption,
 } from "@/lib/sponsors/adaption";
-import {
-  formatBriefToMdx,
-  publishBriefToInkloom,
-} from "@/lib/sponsors/inkloom";
 
-describe("General deterministic engine, /api/health, and sponsor integrations", () => {
+describe("General deterministic engine, /api/health, Markdown export, and Adaption Labs", () => {
   afterEach(() => {
-    delete process.env.INKLOOM_API_KEY;
-    delete process.env.INKLOOM_PROJECT_ID;
     delete process.env.ADAPTION_API_KEY;
     vi.restoreAllMocks();
   });
@@ -41,15 +39,15 @@ describe("General deterministic engine, /api/health, and sponsor integrations", 
     expect(unclear.some((t) => t.includes("reviews"))).toBe(true);
   });
 
-  it("formats InkLoom MDX and publishes via InkLoom REST API when configured", async () => {
-    const payload = {
+  it("formats portable Markdown brief and reports Inkloom partner metadata", () => {
+    const md = formatBriefToMarkdown({
       title: "Bakery Brief",
       briefText: "CONFIRMED SCOPE\n- Deliverable: Bakery website",
       briefFields: [
         {
           field: "Deliverable",
           value: "Bakery website",
-          status: "confirmed" as const,
+          status: "confirmed",
           source: '"website for my bakery"',
         },
       ],
@@ -60,35 +58,18 @@ describe("General deterministic engine, /api/health, and sponsor integrations", 
           priority: 1,
           question: "What exact date do you need the site live?",
           reason: "Sets scope",
-          targetLabel: "missing" as const,
+          targetLabel: "missing",
         },
       ],
-      status: "NOT_READY" as const,
-    };
+      status: "NOT_READY",
+    });
 
-    const mdx = formatBriefToMdx(payload);
-    expect(mdx).toContain("Bakery website");
-    expect(mdx).toContain("What exact date do you need the site live?");
+    expect(md).toContain("# Bakery Brief");
+    expect(md).toContain("Bakery website");
+    expect(md).toContain("What exact date do you need the site live?");
 
-    // Preview mode without keys
-    const preview = await publishBriefToInkloom(payload);
-    expect(preview.status).toBe("preview_ready");
-
-    // Live API mode with keys
-    process.env.INKLOOM_API_KEY = "ink_test";
-    process.env.INKLOOM_PROJECT_ID = "proj_123";
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: "page_456" }), { status: 201 })
-      )
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
-
-    const live = await publishBriefToInkloom(payload, { fetchFn: fetchMock });
-    expect(live.status).toBe("published");
-    expect(live.pageId).toBe("page_456");
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const partner = getInkloomPartnerStatus();
+    expect(partner.url).toBe("https://inkloom.art");
   });
 
   it("builds Adaption Labs JSONL and syncs dataset when configured", async () => {
@@ -104,14 +85,12 @@ describe("General deterministic engine, /api/health, and sponsor integrations", 
     const parsed = JSON.parse(jsonl);
     expect(parsed.metadata.provenance_gate_verified).toBe(true);
 
-    // Preview mode without key
     const preview = await syncDatasetToAdaption({
       requestText: "Bakery site",
       points,
     });
     expect(preview.status).toBe("preview_ready");
 
-    // Live sync mode
     process.env.ADAPTION_API_KEY = "ptlive_test";
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: "ds_789" }), { status: 201 })
@@ -129,7 +108,7 @@ describe("General deterministic engine, /api/health, and sponsor integrations", 
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.ok).toBe(true);
-    expect(data.sponsors.inkloom).toBeDefined();
+    expect(data.sponsors.inkloom.url).toBe("https://inkloom.art");
     expect(data.sponsors.adaption).toBeDefined();
   });
 });
