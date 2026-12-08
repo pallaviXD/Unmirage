@@ -21,11 +21,12 @@ export async function OPTIONS(request: Request): Promise<Response> {
 function findBestTargetIndex(updated: Point[], incoming: Point): number {
   const iText = `${incoming.text} ${incoming.quote ?? ""}`.toLowerCase();
 
-  return updated.findIndex((existing) => {
+  // Pass 1: exact semantic/checklist target match
+  const exactIdx = updated.findIndex((existing) => {
     if (existing.label === "confirmed") return false;
     const eText = existing.text.toLowerCase();
 
-    if (eText.includes("deadline") || /quickly|asap|quick/i.test(eText)) {
+    if (eText.includes("deadline") || /quickly|asap|quick|january|dec|date/i.test(eText)) {
       return (
         incoming.category === "date" ||
         /\b(?:by|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|friday|monday|week|date|launch)\b/i.test(
@@ -37,15 +38,15 @@ function findBestTargetIndex(updated: Point[], incoming: Point): number {
       return /budget|[$€£₹]|usd|inr|eur/i.test(iText);
     }
     if (eText.includes("pages")) {
-      return /page|home|about|menu|contact|shop/i.test(iText);
+      return /page|home|about|menu|contact|shop|services/i.test(iText);
     }
     if (eText.includes("content")) {
       return (
         incoming.category === "responsibility" ||
-        /content|photo|logo|copy|supply|send|provide/i.test(iText)
+        /content|photo|logo|copy|supply|send|provide|bio/i.test(iText)
       );
     }
-    if (/modern|clean|simple|nice|good/i.test(eText)) {
+    if (/modern|clean|simple|nice|good|user-friendly/i.test(eText)) {
       return /style|reference|like|look|design|minimal|warm|clean|modern|http/i.test(
         iText
       );
@@ -53,8 +54,16 @@ function findBestTargetIndex(updated: Point[], incoming: Point): number {
     if (eText.includes("definition of done")) {
       return /done|finish|launch|accept|work|test/i.test(iText);
     }
-    return existing.category === incoming.category;
+    return false;
   });
+
+  if (exactIdx >= 0) return exactIdx;
+
+  // Pass 2: category fallback
+  return updated.findIndex(
+    (existing) =>
+      existing.label !== "confirmed" && existing.category === incoming.category
+  );
 }
 
 export async function POST(request: Request): Promise<Response> {
