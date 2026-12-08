@@ -127,9 +127,9 @@ Open **http://localhost:3000**.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `LLM_API_KEY` | Optional* | none | OpenAI-compatible API key (e.g. Groq free tier `llama-3.3-70b-versatile`). |
+| `LLM_API_KEY` | Optional* | none | OpenAI-compatible API key (e.g. Groq free tier `openai/gpt-oss-20b`). |
 | `LLM_BASE_URL` | No | `https://api.groq.com/openai/v1` | Base URL for OpenAI-compatible inference. |
-| `LLM_MODEL` | No | `llama-3.3-70b-versatile` | Model ID for OpenAI-compatible inference. |
+| `LLM_MODEL` | No | `openai/gpt-oss-20b` | Model ID for OpenAI-compatible inference. |
 | `GEMINI_API_KEY` | Optional* | none | Server-only Google Gemini API key. |
 | `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model ID. |
 | `OLLAMA_BASE_URL` | Optional* | none | Local Ollama server URL (`http://localhost:11434`). |

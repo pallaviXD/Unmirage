@@ -232,7 +232,7 @@ export default function SponsorsPage() {
             Multi-Provider LLM + Rule Fallback
           </h3>
           <p className="text-sm text-venice-deep/80 leading-relaxed">
-            Supports Groq (<code className="font-mono text-xs">llama-3.3-70b-versatile</code>),
+            Supports Groq (<code className="font-mono text-xs">openai/gpt-oss-20b</code>),
             Google Gemini, OpenRouter, and local Ollama, backed by SHA-256
             request caching, IP rate limiting, and deterministic fallback if any
             upstream provider rate-limits.

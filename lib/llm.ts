@@ -15,7 +15,7 @@ export function getProviderInfo(): {
   if (process.env.LLM_API_KEY?.trim()) {
     return {
       provider: "openai_compatible",
-      model: process.env.LLM_MODEL?.trim() || "llama-3.3-70b-versatile",
+      model: process.env.LLM_MODEL?.trim() || "openai/gpt-oss-20b",
       configured: true,
     };
   }
@@ -104,7 +104,7 @@ export async function callStructuredLlm<T>(
         const baseUrl = (
           process.env.LLM_BASE_URL?.trim() || "https://api.groq.com/openai/v1"
         ).replace(/\/+$/, "");
-        const model = process.env.LLM_MODEL?.trim() || "llama-3.3-70b-versatile";
+        const model = process.env.LLM_MODEL?.trim() || "openai/gpt-oss-20b";
 
         response = await fetchFn(`${baseUrl}/chat/completions`, {
           method: "POST",
