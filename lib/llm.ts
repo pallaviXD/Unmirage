@@ -48,6 +48,20 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function extractJsonString(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) {
+    return fenced[1].trim();
+  }
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
 export interface StructuredLlmCallOptions<T> {
   systemInstruction: string;
   userPrompt: string;
@@ -86,6 +100,7 @@ export async function callStructuredLlm<T>(
 
   let feedback: string | undefined;
   let lastError = "AI call failed.";
+  let disableResponseFormat = false;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0 && baseBackoffMs > 0) {
@@ -106,21 +121,25 @@ export async function callStructuredLlm<T>(
         ).replace(/\/+$/, "");
         const model = process.env.LLM_MODEL?.trim() || "openai/gpt-oss-20b";
 
+        const requestBody: Record<string, unknown> = {
+          model,
+          temperature: 0,
+          messages: [
+            { role: "system", content: options.systemInstruction },
+            { role: "user", content: promptWithFeedback },
+          ],
+        };
+        if (!disableResponseFormat) {
+          requestBody.response_format = { type: "json_object" };
+        }
+
         response = await fetchFn(`${baseUrl}/chat/completions`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${openAiKey}`,
           },
-          body: JSON.stringify({
-            model,
-            temperature: 0,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: options.systemInstruction },
-              { role: "user", content: promptWithFeedback },
-            ],
-          }),
+          body: JSON.stringify(requestBody),
         });
       } else if (geminiKey) {
         const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
@@ -177,6 +196,12 @@ export async function callStructuredLlm<T>(
 
     if (!response.ok) {
       const body = await response.text().catch(() => "");
+      if (response.status === 400 && /json_validate_failed/i.test(body)) {
+        disableResponseFormat = true;
+        lastError = "Provider rejected strict json_object; retrying with plain JSON prompt.";
+        feedback = "Return ONLY raw valid JSON with no markdown or extra text.";
+        continue;
+      }
       throw new GeminiExtractionError(
         `AI provider returned status ${response.status}${
           body ? `: ${body.slice(0, 180)}` : ""
@@ -215,7 +240,7 @@ export async function callStructuredLlm<T>(
 
     let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(rawText);
+      parsedJson = JSON.parse(extractJsonString(rawText));
     } catch (err) {
       lastError = `Malformed JSON: ${
         err instanceof Error ? err.message : "parse error"
