@@ -4,13 +4,16 @@
 
 ### A request-to-brief system where no assumption can pass as a fact.
 
+[![Live App](https://img.shields.io/badge/Live_App-unmirage.vercel.app-14537B?style=for-the-badge&logo=vercel&logoColor=F5EEDD)](https://unmirage.vercel.app/)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15.5-14537B?style=for-the-badge&logo=nextdotjs&logoColor=F5EEDD)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-14537B?style=for-the-badge&logo=typescript&logoColor=F5EEDD)](https://www.typescriptlang.org/)
 [![Three.js](https://img.shields.io/badge/3D_WebGL-Three.js-84B3CE?style=for-the-badge&logo=threedotjs&logoColor=0B324C)](https://threejs.org/)
 [![Vitest](https://img.shields.io/badge/Tests-25_Passing-14537B?style=for-the-badge&logo=vitest&logoColor=F5EEDD)](./tests)
 [![CodeAstra India 2026](https://img.shields.io/badge/CodeAstra_India_2026-Slaygency-84B3CE?style=for-the-badge)](https://wecodecoders.in/events/codeastra-india)
 
-[Live Demo Walkthrough](#live-walkthrough) &bull; [Screen Gallery](#screen-gallery) &bull; [System Architecture](#system-architecture) &bull; [Provenance Gate](#provenance-gate-rules) &bull; [Deployment](#deploy-to-vercel) &bull; [Quick Start](#quick-start)
+**[Try Live App (unmirage.vercel.app)](https://unmirage.vercel.app/)** &bull; **[Workspace](https://unmirage.vercel.app/analyze)** &bull; **[Rule Engine](https://unmirage.vercel.app/gate)** &bull; **[Integrations](https://unmirage.vercel.app/sponsors)**
+
+[Live Walkthrough](#live-walkthrough) &bull; [Screen Gallery](#screen-gallery) &bull; [System Architecture](#system-architecture) &bull; [Provenance Gate](#provenance-gate-rules) &bull; [Deployment](#deploy-to-vercel) &bull; [Quick Start](#quick-start)
 
 </div>
 
